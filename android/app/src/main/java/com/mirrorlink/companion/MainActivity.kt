@@ -182,6 +182,7 @@ class MainActivity : AppCompatActivity() {
         }
         BridgeService.onCastRequested = { requestScreenCast() }
         BridgeService.onScreenDimChanged = { dim -> setScreenDim(dim) }
+        BridgeService.onCastStopped = { restoreBrightnessAfterCast() }
         screenOffOverlay.setOnClickListener {
             val now = System.currentTimeMillis()
             if (now - lastDimTapMs < 400L) setScreenDim(false)
@@ -229,7 +230,8 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.startCastBtn).setOnClickListener { requestScreenCast() }
         findViewById<Button>(R.id.stopCastBtn).setOnClickListener {
             startService(Intent(this, BridgeService::class.java).apply { action = BridgeService.ACTION_STOP_CAST })
-            statusText.text = "Mirroring stopped"
+            restoreBrightnessAfterCast()
+            statusText.text = "Mirroring stopped — brightness set to 50%"
         }
 
         findViewById<Button>(R.id.sendFilesBtn).setOnClickListener {
@@ -495,7 +497,9 @@ class MainActivity : AppCompatActivity() {
     private fun setScreenDim(dim: Boolean) {
         val lp = window.attributes
         if (dim) {
-            savedBrightness = lp.screenBrightness
+            if (screenOffOverlay.visibility != View.VISIBLE) {
+                savedBrightness = lp.screenBrightness
+            }
             lp.screenBrightness = 0.01f
             window.attributes = lp
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -506,6 +510,29 @@ class MainActivity : AppCompatActivity() {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             screenOffOverlay.visibility = View.GONE
         }
+    }
+
+    private fun restoreBrightnessAfterCast() {
+        screenOffOverlay.visibility = View.GONE
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        savedBrightness = 0.5f
+        val lp = window.attributes
+        lp.screenBrightness = 0.5f
+        window.attributes = lp
+        try {
+            if (Settings.System.canWrite(this)) {
+                Settings.System.putInt(
+                    contentResolver,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                )
+                Settings.System.putInt(
+                    contentResolver,
+                    Settings.System.SCREEN_BRIGHTNESS,
+                    128
+                )
+            }
+        } catch (_: Exception) {}
     }
 
     private fun enterLandscapeTrackpad() {
@@ -676,6 +703,7 @@ class MainActivity : AppCompatActivity() {
         BridgeService.onMacFrame = null
         BridgeService.onFileSentAck = null
         BridgeService.onScreenDimChanged = null
+        BridgeService.onCastStopped = null
         super.onDestroy()
     }
 

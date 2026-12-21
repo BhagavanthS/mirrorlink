@@ -39,6 +39,7 @@ import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
 import android.provider.MediaStore
+import android.provider.Settings
 import android.util.Base64
 import android.util.DisplayMetrics
 import android.view.WindowManager
@@ -77,6 +78,7 @@ class BridgeService : Service() {
     @Volatile private var audioStreaming = false
     @Volatile private var phoneAudioEnabled = true
     private var mutedByMirrorLink = false
+    @Volatile private var wasCasting = false
 
     companion object {
         const val ACTION_CONNECT = "connect"
@@ -90,6 +92,7 @@ class BridgeService : Service() {
         var onMacFrame: ((Bitmap) -> Unit)? = null
         var onFileSentAck: ((String, Boolean, String?) -> Unit)? = null
         var onScreenDimChanged: ((Boolean) -> Unit)? = null
+        var onCastStopped: (() -> Unit)? = null
 
         fun isConnected(): Boolean = activeSocket != null
 
@@ -346,7 +349,7 @@ class BridgeService : Service() {
     }
 
     private fun startScreenCapture(resultCode: Int, data: Intent) {
-        stopScreenCapture()
+        stopScreenCapture(notifyStop = false)
         val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         val projection = mpm.getMediaProjection(resultCode, data)
             ?: throw IllegalStateException("MediaProjection returned null")
@@ -416,6 +419,7 @@ class BridgeService : Service() {
             null,
             captureHandler
         )
+        wasCasting = true
         acquireWakeLock()
         if (phoneAudioEnabled) startAudioCapture(projection)
         sendJson(JSONObject().apply {
@@ -518,7 +522,26 @@ class BridgeService : Service() {
         audioThread = null
     }
 
-    private fun stopScreenCapture() {
+    private fun restoreSystemBrightnessTo50() {
+        try {
+            if (Settings.System.canWrite(this)) {
+                Settings.System.putInt(
+                    contentResolver,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                )
+                Settings.System.putInt(
+                    contentResolver,
+                    Settings.System.SCREEN_BRIGHTNESS,
+                    128
+                )
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun stopScreenCapture(notifyStop: Boolean = true) {
+        val hadCast = wasCasting
+        if (notifyStop) wasCasting = false
         stopAudioCapture()
         releaseWakeLock()
         try { virtualDisplay?.release() } catch (_: Exception) {}
@@ -532,6 +555,10 @@ class BridgeService : Service() {
         mediaProjection = null
         captureThread = null
         captureHandler = null
+        if (notifyStop && hadCast) {
+            restoreSystemBrightnessTo50()
+            mainHandler.post { onCastStopped?.invoke() }
+        }
         sendJson(JSONObject().apply {
             put("type", "cast_state")
             put("casting", false)
