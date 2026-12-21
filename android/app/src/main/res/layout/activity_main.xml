@@ -1267,6 +1267,38 @@
                     android:textSize="11sp" />
             </LinearLayout>
 
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/fsBackspaceBtn"
+                    android:layout_width="0dp"
+                    android:layout_height="36dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/pill_secondary"
+                    android:stateListAnimator="@null"
+                    android:text="⌫ Del"
+                    android:textAllCaps="false"
+                    android:textColor="#D93025"
+                    android:textSize="11sp" />
+
+                <Button
+                    android:id="@+id/fsEnterBtn"
+                    android:layout_width="0dp"
+                    android:layout_height="36dp"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/pill_secondary"
+                    android:stateListAnimator="@null"
+                    android:text="↵ Enter"
+                    android:textAllCaps="false"
+                    android:textColor="#0071E3"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
             <Button
                 android:id="@+id/fsLockBtn"
                 android:layout_width="match_parent"
@@ -1539,6 +1571,38 @@
                             android:text="⌨"
                             android:textAllCaps="false"
                             android:textColor="#141416"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/splitBackspaceBtn"
+                            android:layout_width="0dp"
+                            android:layout_height="34dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/pill_secondary"
+                            android:stateListAnimator="@null"
+                            android:text="⌫"
+                            android:textAllCaps="false"
+                            android:textColor="#D93025"
+                            android:textSize="12sp" />
+
+                        <Button
+                            android:id="@+id/splitEnterBtn"
+                            android:layout_width="0dp"
+                            android:layout_height="34dp"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/pill_secondary"
+                            android:stateListAnimator="@null"
+                            android:text="↵"
+                            android:textAllCaps="false"
+                            android:textColor="#0071E3"
                             android:textSize="12sp" />
                     </LinearLayout>
 

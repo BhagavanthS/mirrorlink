@@ -336,6 +336,11 @@ class MainActivity : AppCompatActivity() {
                 .setNegativeButton("Cancel", null)
                 .show()
         }
+        attachRepeatBackspace(findViewById(R.id.fsBackspaceBtn))
+        findViewById<Button>(R.id.fsEnterBtn).setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            BridgeService.sendMacControl(JSONObject().put("action", "key").put("key", "enter"))
+        }
         findViewById<Button>(R.id.fsLockBtn).setOnClickListener {
             BridgeService.sendMacControl(JSONObject().put("action", "lock"))
         }
@@ -415,6 +420,11 @@ class MainActivity : AppCompatActivity() {
                 .setNegativeButton("Cancel", null)
                 .show()
         }
+        attachRepeatBackspace(findViewById(R.id.splitBackspaceBtn))
+        findViewById<Button>(R.id.splitEnterBtn).setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            BridgeService.sendMacControl(JSONObject().put("action", "key").put("key", "enter"))
+        }
         findViewById<Button>(R.id.splitLockBtn).setOnClickListener {
             BridgeService.sendMacControl(JSONObject().put("action", "lock"))
         }
@@ -447,9 +457,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.macEnterBtn).setOnClickListener {
             BridgeService.sendMacControl(JSONObject().put("action", "key").put("key", "enter"))
         }
-        findViewById<Button>(R.id.macBackBtn).setOnClickListener {
-            BridgeService.sendMacControl(JSONObject().put("action", "key").put("key", "backspace"))
-        }
+        attachRepeatBackspace(findViewById(R.id.macBackBtn))
 
         findViewById<Button>(R.id.volDownBtn).setOnClickListener {
             BridgeService.sendMacControl(JSONObject().put("action", "vol_down"))
@@ -636,6 +644,37 @@ class MainActivity : AppCompatActivity() {
         bottomTabBar.visibility = View.GONE
         trackpadLandscapeOverlay.visibility = View.VISIBLE
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun attachRepeatBackspace(btn: Button) {
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        val sendDel = {
+            BridgeService.sendMacControl(JSONObject().put("action", "key").put("key", "backspace"))
+        }
+        val repeater = object : Runnable {
+            override fun run() {
+                sendDel()
+                handler.postDelayed(this, 75L)
+            }
+        }
+        btn.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    v.isPressed = true
+                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    sendDel()
+                    handler.postDelayed(repeater, 380L)
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.isPressed = false
+                    handler.removeCallbacks(repeater)
+                    true
+                }
+                else -> false
+            }
+        }
     }
 
     private fun enterMacSplitMode() {
