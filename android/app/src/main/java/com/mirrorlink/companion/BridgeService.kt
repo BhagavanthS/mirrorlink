@@ -52,6 +52,7 @@ class BridgeService : Service() {
     private lateinit var clipboardManager: ClipboardManager
 
     private var mediaProjection: MediaProjection? = null
+    private var projectionCallback: MediaProjection.Callback? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
     private var captureThread: HandlerThread? = null
@@ -136,10 +137,21 @@ class BridgeService : Service() {
         when (intent?.action) {
             ACTION_START_CAST -> {
                 val resultCode = intent.getIntExtra("result_code", Activity.RESULT_CANCELED)
-                val data = intent.getParcelableExtra<Intent>("result_data")
+                val data = if (Build.VERSION.SDK_INT >= 33) {
+                    intent.getParcelableExtra("result_data", Intent::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra<Intent>("result_data")
+                }
                 if (resultCode == Activity.RESULT_OK && data != null) {
-                    startForegroundCompat("Mirroring screen to Mac", true)
-                    startScreenCapture(resultCode, data)
+                    try {
+                        startForegroundCompat("Mirroring screen to Mac", true)
+                        startScreenCapture(resultCode, data)
+                    } catch (e: Exception) {
+                        updateStatus("Mirror error: ${e.message}")
+                    }
+                } else {
+                    updateStatus("Screen capture permission missing")
                 }
             }
             ACTION_STOP_CAST -> stopScreenCapture()
@@ -257,38 +269,59 @@ class BridgeService : Service() {
     private fun startScreenCapture(resultCode: Int, data: Intent) {
         stopScreenCapture()
         val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        val projection = mpm.getMediaProjection(resultCode, data) ?: return
+        val projection = mpm.getMediaProjection(resultCode, data)
+            ?: throw IllegalStateException("MediaProjection returned null")
         mediaProjection = projection
-
-        val dm = resources.displayMetrics
-        val targetW = 540
-        val targetH = ((dm.heightPixels.toFloat() / dm.widthPixels.toFloat()) * targetW).toInt().coerceAtLeast(640)
 
         captureThread = HandlerThread("MirrorCapture").apply { start() }
         captureHandler = Handler(captureThread!!.looper)
+
+        val callback = object : MediaProjection.Callback() {
+            override fun onStop() {
+                mainHandler.post { stopScreenCapture() }
+            }
+        }
+        projectionCallback = callback
+        projection.registerCallback(callback, captureHandler)
+
+        val dm = resources.displayMetrics
+        val targetW = 540
+        val targetH = ((dm.heightPixels.toFloat() / dm.widthPixels.toFloat()) * targetW)
+            .toInt()
+            .coerceAtLeast(640)
 
         imageReader = ImageReader.newInstance(targetW, targetH, PixelFormat.RGBA_8888, 2)
         imageReader?.setOnImageAvailableListener({ reader ->
             val now = System.currentTimeMillis()
             val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
             try {
-                if (now - lastFrameMs < 55 || activeSocket == null) return@setOnImageAvailableListener
+                if (now - lastFrameMs < 55) return@setOnImageAvailableListener
+                val ws = activeSocket ?: return@setOnImageAvailableListener
                 lastFrameMs = now
+
                 val plane = image.planes[0]
                 val buffer = plane.buffer
+                buffer.rewind()
                 val pixelStride = plane.pixelStride
                 val rowStride = plane.rowStride
-                val rowPadding = rowStride - pixelStride * targetW
+                val rowPadding = (rowStride - pixelStride * targetW).coerceAtLeast(0)
 
-                val bitmap = Bitmap.createBitmap(targetW + rowPadding / pixelStride, targetH, Bitmap.Config.ARGB_8888)
+                val bitmapW = targetW + rowPadding / pixelStride
+                val bitmap = Bitmap.createBitmap(bitmapW, targetH, Bitmap.Config.ARGB_8888)
                 bitmap.copyPixelsFromBuffer(buffer)
-                val cropped = Bitmap.createBitmap(bitmap, 0, 0, targetW, targetH)
+                val cropped = if (bitmapW != targetW) {
+                    Bitmap.createBitmap(bitmap, 0, 0, targetW, targetH)
+                } else {
+                    bitmap
+                }
+
                 val out = ByteArrayOutputStream()
                 cropped.compress(Bitmap.CompressFormat.JPEG, 58, out)
-                activeSocket?.send(out.toByteArray().toByteString())
-                cropped.recycle()
+                ws.send(out.toByteArray().toByteString())
+                if (cropped !== bitmap) cropped.recycle()
                 bitmap.recycle()
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                updateStatus("Frame error: ${e.message}")
             } finally {
                 image.close()
             }
@@ -314,10 +347,14 @@ class BridgeService : Service() {
     private fun stopScreenCapture() {
         try { virtualDisplay?.release() } catch (_: Exception) {}
         try { imageReader?.close() } catch (_: Exception) {}
+        try {
+            projectionCallback?.let { mediaProjection?.unregisterCallback(it) }
+        } catch (_: Exception) {}
         try { mediaProjection?.stop() } catch (_: Exception) {}
         try { captureThread?.quitSafely() } catch (_: Exception) {}
         virtualDisplay = null
         imageReader = null
+        projectionCallback = null
         mediaProjection = null
         captureThread = null
         captureHandler = null
