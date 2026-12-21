@@ -77,6 +77,8 @@ class MirrorAccessibilityService : AccessibilityService() {
             val found = findFirstEditable(node.getChild(i))
             if (found != null) return found
         }
+        // Fallback: first visible editable field on screen
+        if (node.isEditable && node.isVisibleToUser) return node
         return null
     }
 

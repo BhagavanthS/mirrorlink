@@ -14,6 +14,9 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.speech.RecognizerIntent
+import android.view.WindowManager
+import androidx.activity.OnBackPressedCallback
 import android.text.TextUtils
 import android.util.Base64
 import android.view.Gravity
@@ -54,6 +57,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var mainScrollView: View
     private lateinit var bottomTabBar: View
     private lateinit var trackpadLandscapeOverlay: View
+    private lateinit var screenOffOverlay: View
+    private var savedBrightness = -1f
+    private var lastDimTapMs = 0L
 
     private var dragLocked = false
     private val transferStatusViews = mutableMapOf<String, TextView>()
@@ -82,6 +88,19 @@ class MainActivity : AppCompatActivity() {
             connectToMac(parsed.first, parsed.second)
         } else {
             statusText.text = "Invalid QR code"
+        }
+    }
+
+    private val voiceLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            val spoken = matches?.firstOrNull()
+            if (!spoken.isNullOrEmpty()) {
+                BridgeService.sendMacControl(JSONObject().put("action", "text").put("text", spoken))
+                statusText.text = "Sent voice: $spoken"
+            }
         }
     }
 
@@ -126,6 +145,7 @@ class MainActivity : AppCompatActivity() {
         mainScrollView = findViewById(R.id.mainScrollView)
         bottomTabBar = findViewById(R.id.bottomTabBar)
         trackpadLandscapeOverlay = findViewById(R.id.trackpadLandscapeOverlay)
+        screenOffOverlay = findViewById(R.id.screenOffOverlay)
 
         val panelMirror = findViewById<View>(R.id.panelMirror)
         val panelMac = findViewById<View>(R.id.panelMac)
@@ -161,6 +181,19 @@ class MainActivity : AppCompatActivity() {
             statusBadge.setTextColor(Color.parseColor(if (connected) "#22A047" else "#66141416"))
         }
         BridgeService.onCastRequested = { requestScreenCast() }
+        BridgeService.onScreenDimChanged = { dim -> setScreenDim(dim) }
+        screenOffOverlay.setOnClickListener {
+            val now = System.currentTimeMillis()
+            if (now - lastDimTapMs < 400L) setScreenDim(false)
+            lastDimTapMs = now
+        }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (screenOffOverlay.visibility == View.VISIBLE) setScreenDim(false)
+                else if (trackpadLandscapeOverlay.visibility == View.VISIBLE) exitLandscapeTrackpad()
+                else { isEnabled = false; onBackPressedDispatcher.onBackPressed() }
+            }
+        })
         BridgeService.onMacFrame = { bmp ->
             macScreenImg.setImageBitmap(bmp)
             macPlaceholder.visibility = View.GONE
@@ -259,6 +292,28 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<Button>(R.id.fsPlayPauseBtn).setOnClickListener {
             BridgeService.sendMacControl(JSONObject().put("action", "play_pause"))
+        }
+        findViewById<Button>(R.id.fsMicBtn).setOnClickListener {
+            try {
+                voiceLauncher.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak text to type on your Mac")
+                })
+            } catch (_: Exception) {
+                statusText.text = "Voice recognition unavailable"
+            }
+        }
+        findViewById<Button>(R.id.fsKeyboardBtn).setOnClickListener {
+            val input = EditText(this).apply { hint = "Type text to Mac..." }
+            AlertDialog.Builder(this)
+                .setTitle("Send Text to Mac")
+                .setView(input)
+                .setPositiveButton("Send") { _, _ ->
+                    val txt = input.text.toString()
+                    if (txt.isNotEmpty()) BridgeService.sendMacControl(JSONObject().put("action", "text").put("text", txt))
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
         }
         findViewById<Button>(R.id.fsLockBtn).setOnClickListener {
             BridgeService.sendMacControl(JSONObject().put("action", "lock"))
@@ -402,11 +457,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun showAppFilterDialog() {
         val pm = packageManager
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val apps = pm.queryIntentActivities(intent, 0)
-            .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+        val apps = pm.getInstalledApplications(0)
+            .filter { it.packageName != packageName && pm.getLaunchIntentForPackage(it.packageName) != null }
+            .map { it.packageName to pm.getApplicationLabel(it).toString() }
             .distinctBy { it.first }
-            .filter { it.first != packageName }
             .sortedBy { it.second.lowercase() }
 
         if (apps.isEmpty()) {
@@ -436,6 +490,22 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+
+    private fun setScreenDim(dim: Boolean) {
+        val lp = window.attributes
+        if (dim) {
+            savedBrightness = lp.screenBrightness
+            lp.screenBrightness = 0.01f
+            window.attributes = lp
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            screenOffOverlay.visibility = View.VISIBLE
+        } else {
+            lp.screenBrightness = savedBrightness
+            window.attributes = lp
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            screenOffOverlay.visibility = View.GONE
+        }
     }
 
     private fun enterLandscapeTrackpad() {
@@ -605,6 +675,7 @@ class MainActivity : AppCompatActivity() {
         BridgeService.onCastRequested = null
         BridgeService.onMacFrame = null
         BridgeService.onFileSentAck = null
+        BridgeService.onScreenDimChanged = null
         super.onDestroy()
     }
 

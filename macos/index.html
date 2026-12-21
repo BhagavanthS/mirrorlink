@@ -438,6 +438,7 @@
     <button id="fsBackBtn" title="Back">‹ Back</button>
     <button id="fsHomeBtn" title="Home">○ Home</button>
     <button id="fsRecentsBtn" title="Recents">▢ Recents</button>
+    <button id="fsDimBtn" title="OLED Screen-Off Dim Mode">🌑 Dim</button>
     <button id="fsExitBtn" class="fs-exit" title="Exit Full Screen (⌘F)">✕ Exit</button>
   </div>
 
@@ -473,10 +474,16 @@
             <button class="btn-primary" id="reqCastBtn">Request Mirror</button>
           </div>
         </div>
+        <div id="quickTypeBar" style="display:none;gap:6px;width:100%;max-width:340px;align-items:center;">
+          <input id="quickTypeInput" type="text" placeholder="Type with Mac keyboard & press Enter…" style="flex:1;padding:7px 12px;border-radius:999px;border:1px solid var(--border);background:var(--glass-strong);color:var(--text);font-size:12px;outline:none;">
+          <button class="nav-btn" id="quickTypeSend">Send</button>
+        </div>
         <div class="nav-bar">
           <button class="nav-btn" id="backBtn">‹ Back</button>
           <button class="nav-btn" id="homeBtn">○ Home</button>
           <button class="nav-btn" id="recentsBtn">▢ Recents</button>
+          <button class="nav-btn" id="dimPhoneBtn" title="Turn phone screen black while mirroring">🌑 Dim</button>
+          <button class="nav-btn" id="kbdToggleBtn" title="Type text to phone">⌨ Type</button>
           <button class="nav-btn" id="stopCastBtn">Stop</button>
         </div>
       </div>
@@ -709,18 +716,20 @@
     screenImg.addEventListener('wheel', (e) => {
       e.preventDefault();
       const now = Date.now();
-      if (now - lastWheelMs < 130) return;
+      if (now - lastWheelMs < 240) return;
       const p = getExactImagePoint(e);
       if (!p) return;
       lastWheelMs = now;
       if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
+        const mag = Math.max(0.05, Math.min(0.13, Math.abs(e.deltaY) / 900));
         const dir = e.deltaY > 0 ? -1 : 1;
-        const y2 = Math.max(0.08, Math.min(0.92, p.y + dir * 0.22));
-        window.mirrorLink.sendControl({ action: 'swipe', x1: p.x, y1: p.y, x2: p.x, y2, duration: 180 });
+        const y2 = Math.max(0.08, Math.min(0.92, p.y + dir * mag));
+        window.mirrorLink.sendControl({ action: 'swipe', x1: p.x, y1: p.y, x2: p.x, y2, duration: 360 });
       } else {
+        const mag = Math.max(0.05, Math.min(0.15, Math.abs(e.deltaX) / 900));
         const dir = e.deltaX > 0 ? -1 : 1;
-        const x2 = Math.max(0.08, Math.min(0.92, p.x + dir * 0.25));
-        window.mirrorLink.sendControl({ action: 'swipe', x1: p.x, y1: p.y, x2, y2: p.y, duration: 180 });
+        const x2 = Math.max(0.08, Math.min(0.92, p.x + dir * mag));
+        window.mirrorLink.sendControl({ action: 'swipe', x1: p.x, y1: p.y, x2, y2: p.y, duration: 340 });
       }
     }, { passive: false });
 
@@ -729,6 +738,35 @@
     document.getElementById('recentsBtn').onclick = () => window.mirrorLink.sendControl({ action: 'recents' });
     document.getElementById('reqCastBtn').onclick = () => window.mirrorLink.requestCast(true);
     document.getElementById('stopCastBtn').onclick = () => window.mirrorLink.requestCast(false);
+    let phoneDimmed = false;
+    const toggleDim = () => {
+      phoneDimmed = !phoneDimmed;
+      window.mirrorLink.sendControl({ action: 'screen_dim', on: phoneDimmed });
+      const label = phoneDimmed ? '☀ Wake' : '🌑 Dim';
+      document.getElementById('dimPhoneBtn').textContent = label;
+      document.getElementById('fsDimBtn').textContent = label;
+    };
+    document.getElementById('dimPhoneBtn').onclick = toggleDim;
+    document.getElementById('fsDimBtn').onclick = toggleDim;
+
+    const quickTypeBar = document.getElementById('quickTypeBar');
+    const quickTypeInput = document.getElementById('quickTypeInput');
+    const sendQuickText = () => {
+      const txt = quickTypeInput.value;
+      if (txt) {
+        window.mirrorLink.sendControl({ action: 'text', text: txt });
+        quickTypeInput.value = '';
+      }
+    };
+    document.getElementById('kbdToggleBtn').onclick = () => {
+      const show = quickTypeBar.style.display === 'none';
+      quickTypeBar.style.display = show ? 'flex' : 'none';
+      if (show) quickTypeInput.focus();
+    };
+    document.getElementById('quickTypeSend').onclick = sendQuickText;
+    quickTypeInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); sendQuickText(); }
+    });
     document.getElementById('openFolderBtn').onclick = () => window.mirrorLink.openReceivedFolder();
 
     const macCastChk = document.getElementById('macCastChk');

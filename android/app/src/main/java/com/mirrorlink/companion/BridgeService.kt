@@ -24,6 +24,7 @@ import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioPlaybackCaptureConfiguration
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.ImageReader
 import android.os.PowerManager
@@ -75,6 +76,7 @@ class BridgeService : Service() {
     private var audioThread: Thread? = null
     @Volatile private var audioStreaming = false
     @Volatile private var phoneAudioEnabled = true
+    private var mutedByMirrorLink = false
 
     companion object {
         const val ACTION_CONNECT = "connect"
@@ -87,6 +89,7 @@ class BridgeService : Service() {
         var onCastRequested: (() -> Unit)? = null
         var onMacFrame: ((Bitmap) -> Unit)? = null
         var onFileSentAck: ((String, Boolean, String?) -> Unit)? = null
+        var onScreenDimChanged: ((Boolean) -> Unit)? = null
 
         fun isConnected(): Boolean = activeSocket != null
 
@@ -300,6 +303,7 @@ class BridgeService : Service() {
                 "enter" -> acc.pressEnter()
                 "escape" -> acc.pressBack()
             }
+            "screen_dim" -> mainHandler.post { onScreenDimChanged?.invoke(obj.optBoolean("on", false)) }
         }
     }
 
@@ -474,6 +478,13 @@ class BridgeService : Service() {
             audioRecord = record
             audioStreaming = true
             record.startRecording()
+            try {
+                val am = getSystemService(AUDIO_SERVICE) as AudioManager
+                if (!am.isStreamMute(AudioManager.STREAM_MUSIC)) {
+                    am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0)
+                    mutedByMirrorLink = true
+                }
+            } catch (_: Exception) {}
             audioThread = Thread {
                 val pcm = ByteArray(2400)
                 val packet = ByteArray(pcm.size + 1)
@@ -494,6 +505,13 @@ class BridgeService : Service() {
 
     private fun stopAudioCapture() {
         audioStreaming = false
+        if (mutedByMirrorLink) {
+            try {
+                val am = getSystemService(AUDIO_SERVICE) as AudioManager
+                am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0)
+            } catch (_: Exception) {}
+            mutedByMirrorLink = false
+        }
         try { audioRecord?.stop() } catch (_: Exception) {}
         try { audioRecord?.release() } catch (_: Exception) {}
         audioRecord = null
