@@ -40,29 +40,73 @@ function uniqueDestPath(dir, rawName) {
   return candidate;
 }
 
+let inputHelperRetryAt = 0;
+
+function getInputHelperScriptPath() {
+  const rawPath = path.join(__dirname, 'mac_input.py');
+  return rawPath.includes('app.asar') && !rawPath.includes('app.asar.unpacked')
+    ? rawPath.replace('app.asar', 'app.asar.unpacked')
+    : rawPath;
+}
+
 function startInputHelper() {
-  const scriptPath = path.join(__dirname, 'mac_input.py');
+  if (inputHelper) return;
+  const now = Date.now();
+  if (now < inputHelperRetryAt) return;
+
+  const scriptPath = getInputHelperScriptPath();
+  if (!fs.existsSync(scriptPath)) {
+    console.error('[mac_input missing]', scriptPath);
+    inputHelperRetryAt = now + 5000;
+    return;
+  }
+
   try {
-    inputHelper = spawn('/usr/bin/python3', [scriptPath], {
+    const proc = spawn('/usr/bin/python3', [scriptPath], {
       stdio: ['pipe', 'ignore', 'pipe']
     });
-    inputHelper.stderr.on('data', (chunk) => {
+    inputHelper = proc;
+    proc.on('error', (err) => {
+      console.error('[mac_input spawn error]', err.message);
+      if (inputHelper === proc) inputHelper = null;
+      inputHelperRetryAt = Date.now() + 2000;
+    });
+    proc.stdin.on('error', (err) => {
+      if (err && err.code !== 'EPIPE') {
+        console.error('[mac_input stdin error]', err.message);
+      }
+      if (inputHelper === proc) inputHelper = null;
+      inputHelperRetryAt = Date.now() + 1000;
+    });
+    proc.stderr.on('data', (chunk) => {
       console.error('[mac_input]', chunk.toString().trim());
     });
-    inputHelper.on('exit', () => {
-      inputHelper = null;
+    proc.on('exit', () => {
+      if (inputHelper === proc) inputHelper = null;
+      inputHelperRetryAt = Date.now() + 1000;
     });
   } catch (err) {
     console.error('[mac_input spawn failed]', err.message);
+    inputHelperRetryAt = Date.now() + 2000;
   }
 }
 
 function sendPointerCmd(cmd) {
-  if (!inputHelper || !inputHelper.stdin || inputHelper.stdin.destroyed) {
+  if (!inputHelper || !inputHelper.stdin || inputHelper.stdin.destroyed || !inputHelper.stdin.writable) {
     startInputHelper();
   }
-  if (inputHelper && inputHelper.stdin && !inputHelper.stdin.destroyed) {
-    inputHelper.stdin.write(JSON.stringify(cmd) + '\n');
+  const proc = inputHelper;
+  if (!proc || !proc.stdin || proc.stdin.destroyed || !proc.stdin.writable) return;
+  try {
+    proc.stdin.write(JSON.stringify(cmd) + '\n', (err) => {
+      if (err && inputHelper === proc) {
+        inputHelper = null;
+        inputHelperRetryAt = Date.now() + 1000;
+      }
+    });
+  } catch (_) {
+    if (inputHelper === proc) inputHelper = null;
+    inputHelperRetryAt = Date.now() + 1000;
   }
 }
 

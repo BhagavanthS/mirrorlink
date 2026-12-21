@@ -18,6 +18,9 @@
   "build": {
     "appId": "com.mirrorlink.desktop",
     "productName": "MirrorLink",
+    "asarUnpack": [
+      "mac_input.py"
+    ],
     "mac": {
       "category": "public.app-category.utilities",
       "target": [
