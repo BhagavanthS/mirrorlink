@@ -5,6 +5,7 @@
     android:background="@drawable/liquid_bg">
 
     <ScrollView
+        android:id="@+id/mainScrollView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipToPadding="false"
@@ -271,11 +272,37 @@
                         android:textSize="11sp"
                         android:textStyle="bold" />
 
-                    <View
-                        android:id="@+id/macTrackpad"
+                    <FrameLayout
                         android:layout_width="match_parent"
-                        android:layout_height="130dp"
-                        android:background="@drawable/trackpad_bg" />
+                        android:layout_height="145dp">
+
+                        <View
+                            android:id="@+id/macTrackpad"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:background="@drawable/trackpad_bg" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:gravity="center"
+                            android:text="1-finger Move/Tap • 2-finger Scroll/Right Click
+3-finger Swipe Spaces / Mission Ctrl"
+                            android:textColor="#66141416"
+                            android:textSize="11sp" />
+                    </FrameLayout>
+
+                    <Button
+                        android:id="@+id/openLandscapeTrackpadBtn"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/pill_primary"
+                        android:stateListAnimator="@null"
+                        android:text="Sideways Trackpad Mode (16:9)"
+                        android:textAllCaps="false"
+                        android:textColor="#FFFFFF"
+                        android:textSize="12sp" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -790,6 +817,114 @@
                         android:textAllCaps="false"
                         android:textColor="#0071E3" />
                 </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/glass_card"
+                    android:elevation="6dp"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="10dp"
+                        android:text="NOTIFICATION FILTER"
+                        android:textColor="#77141416"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingBottom="8dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Block Hotspot &amp; Ongoing Spam"
+                                android:textColor="#141416"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Stops hotspot, tethering &amp; rapid updates"
+                                android:textColor="#66141416"
+                                android:textSize="11sp" />
+                        </LinearLayout>
+
+                        <androidx.appcompat.widget.SwitchCompat
+                            android:id="@+id/skipOngoingSwitch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:checked="true" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="#14000000" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingTop="8dp"
+                        android:paddingBottom="10dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Only Selected Apps"
+                                android:textColor="#141416"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/selectedAppsCountText"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="All non-ongoing apps allowed"
+                                android:textColor="#66141416"
+                                android:textSize="11sp" />
+                        </LinearLayout>
+
+                        <androidx.appcompat.widget.SwitchCompat
+                            android:id="@+id/filterAppsSwitch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:checked="false" />
+                    </LinearLayout>
+
+                    <Button
+                        android:id="@+id/chooseNotifAppsBtn"
+                        android:layout_width="match_parent"
+                        android:layout_height="42dp"
+                        android:background="@drawable/pill_secondary"
+                        android:stateListAnimator="@null"
+                        android:text="Choose Apps for Mac Notifications"
+                        android:textAllCaps="false"
+                        android:textColor="#0071E3" />
+                </LinearLayout>
             </LinearLayout>
 
             <TextView
@@ -806,6 +941,7 @@
 
     <!-- FLOATING LIQUID GLASS BOTTOM TAB BAR -->
     <LinearLayout
+        android:id="@+id/bottomTabBar"
         android:layout_width="match_parent"
         android:layout_height="52dp"
         android:layout_gravity="bottom"
@@ -865,5 +1001,176 @@
             android:textAllCaps="false"
             android:textColor="#66141416"
             android:textSize="12sp" />
+    </LinearLayout>
+
+    <!-- FULL-SCREEN SIDEWAYS (16:9) TRACKPAD + SIDE CONTROLS -->
+    <LinearLayout
+        android:id="@+id/trackpadLandscapeOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#0D111A"
+        android:orientation="horizontal"
+        android:padding="12dp"
+        android:visibility="gone">
+
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1">
+
+            <View
+                android:id="@+id/fsTrackpad"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/trackpad_bg" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:text="MacBook Trackpad
+1F Move / Tap  •  2F Scroll / Right Click
+3F Swipe Up: Mission Ctrl  •  3F Left/Right: Spaces"
+                android:textColor="#88FFFFFF"
+                android:textSize="13sp" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="136dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="10dp"
+            android:gravity="center_vertical"
+            android:orientation="vertical">
+
+            <Button
+                android:id="@+id/fsExitTrackpadBtn"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:background="@drawable/pill_secondary"
+                android:stateListAnimator="@null"
+                android:text="✕ Exit"
+                android:textAllCaps="false"
+                android:textColor="#D93025"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/fsLeftClickBtn"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/pill_primary"
+                android:stateListAnimator="@null"
+                android:text="Left Click"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/fsRightClickBtn"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/pill_secondary"
+                android:stateListAnimator="@null"
+                android:text="Right Click"
+                android:textAllCaps="false"
+                android:textColor="#141416"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/fsMissionBtn"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/pill_secondary"
+                android:stateListAnimator="@null"
+                android:text="Mission Ctrl"
+                android:textAllCaps="false"
+                android:textColor="#0071E3"
+                android:textSize="11sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/fsSpaceLeftBtn"
+                    android:layout_width="0dp"
+                    android:layout_height="36dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/pill_secondary"
+                    android:stateListAnimator="@null"
+                    android:text="‹ Space"
+                    android:textAllCaps="false"
+                    android:textSize="10sp" />
+
+                <Button
+                    android:id="@+id/fsSpaceRightBtn"
+                    android:layout_width="0dp"
+                    android:layout_height="36dp"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/pill_secondary"
+                    android:stateListAnimator="@null"
+                    android:text="Space ›"
+                    android:textAllCaps="false"
+                    android:textSize="10sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/fsVolDownBtn"
+                    android:layout_width="0dp"
+                    android:layout_height="36dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/pill_secondary"
+                    android:stateListAnimator="@null"
+                    android:text="Vol −"
+                    android:textAllCaps="false"
+                    android:textSize="11sp" />
+
+                <Button
+                    android:id="@+id/fsVolUpBtn"
+                    android:layout_width="0dp"
+                    android:layout_height="36dp"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/pill_secondary"
+                    android:stateListAnimator="@null"
+                    android:text="Vol +"
+                    android:textAllCaps="false"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/fsPlayPauseBtn"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/pill_secondary"
+                android:stateListAnimator="@null"
+                android:text="Play / Pause"
+                android:textAllCaps="false"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/fsLockBtn"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/pill_secondary"
+                android:stateListAnimator="@null"
+                android:text="Lock Mac"
+                android:textAllCaps="false"
+                android:textColor="#0071E3"
+                android:textSize="11sp" />
+        </LinearLayout>
     </LinearLayout>
 </FrameLayout>

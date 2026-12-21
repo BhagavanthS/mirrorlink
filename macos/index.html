@@ -867,6 +867,38 @@
       item.innerHTML = `<div class="notif-app">${d.app || 'App'}</div><strong>${d.title || ''}</strong><div>${d.text || ''}</div>`;
       list.prepend(item);
     });
+
+    // Live Phone Audio -> Mac playback (24kHz mono 16-bit PCM)
+    let phoneAudioCtx = null;
+    let nextAudioTime = 0;
+    window.mirrorLink.onPhoneAudio((b64) => {
+      try {
+        if (!document.getElementById('phoneAudioChk').checked) return;
+        if (!phoneAudioCtx) {
+          phoneAudioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+          nextAudioTime = phoneAudioCtx.currentTime;
+        }
+        if (phoneAudioCtx.state === 'suspended') phoneAudioCtx.resume();
+        const bin = atob(b64);
+        const len = bin.length;
+        const bytes = new Uint8Array(len);
+        for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+        const view = new DataView(bytes.buffer);
+        const samples = len >> 1;
+        const audioBuf = phoneAudioCtx.createBuffer(1, samples, 24000);
+        const ch = audioBuf.getChannelData(0);
+        for (let i = 0; i < samples; i++) ch[i] = view.getInt16(i * 2, true) / 32768.0;
+
+        const src = phoneAudioCtx.createBufferSource();
+        src.buffer = audioBuf;
+        src.connect(phoneAudioCtx.destination);
+        const now = phoneAudioCtx.currentTime;
+        if (nextAudioTime < now || nextAudioTime - now > 0.35) nextAudioTime = now + 0.04;
+        src.start(nextAudioTime);
+        nextAudioTime += audioBuf.duration;
+      } catch (_) {}
+    });
+
   </script>
 </body>
 </html>

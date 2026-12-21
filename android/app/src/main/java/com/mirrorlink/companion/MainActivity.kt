@@ -4,23 +4,33 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Typeface
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.provider.Settings
+import android.text.TextUtils
+import android.util.Base64
+import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.SwitchCompat
 import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -36,11 +46,17 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusBadge: TextView
     private lateinit var macScreenImg: ImageView
     private lateinit var macPlaceholder: TextView
+    private lateinit var filesEmptyText: TextView
+    private lateinit var filesTransferList: LinearLayout
+    private lateinit var accessBtn: Button
+    private lateinit var notifBtn: Button
+    private lateinit var selectedAppsCountText: TextView
+    private lateinit var mainScrollView: View
+    private lateinit var bottomTabBar: View
+    private lateinit var trackpadLandscapeOverlay: View
 
-    private var lastTouchX = 0f
-    private var lastTouchY = 0f
-    private var touchDownMs = 0L
-    private var movedDist = 0f
+    private val transferStatusViews = mutableMapOf<String, TextView>()
+    private val maxFileBytes = 25L * 1024L * 1024L
 
     private val castLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -68,16 +84,32 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val filePickerLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNullOrEmpty()) return@registerForActivityResult
+        uris.forEach { sendFileToMac(it) }
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
+        val neededPerms = mutableListOf<String>()
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED
         ) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 101)
+            neededPerms.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            neededPerms.add(Manifest.permission.RECORD_AUDIO)
+        }
+        if (neededPerms.isNotEmpty()) {
+            ActivityCompat.requestPermissions(this, neededPerms.toTypedArray(), 101)
         }
 
         ipInput = findViewById(R.id.macIpInput)
@@ -85,21 +117,32 @@ class MainActivity : AppCompatActivity() {
         statusBadge = findViewById(R.id.statusBadge)
         macScreenImg = findViewById(R.id.macScreenImg)
         macPlaceholder = findViewById(R.id.macPlaceholder)
+        filesEmptyText = findViewById(R.id.filesEmptyText)
+        filesTransferList = findViewById(R.id.filesTransferList)
+        accessBtn = findViewById(R.id.accessBtn)
+        notifBtn = findViewById(R.id.notifBtn)
+        selectedAppsCountText = findViewById(R.id.selectedAppsCountText)
+        mainScrollView = findViewById(R.id.mainScrollView)
+        bottomTabBar = findViewById(R.id.bottomTabBar)
+        trackpadLandscapeOverlay = findViewById(R.id.trackpadLandscapeOverlay)
 
         val panelMirror = findViewById<View>(R.id.panelMirror)
         val panelMac = findViewById<View>(R.id.panelMac)
+        val panelFiles = findViewById<View>(R.id.panelFiles)
         val panelSync = findViewById<View>(R.id.panelSync)
 
         val tabMirror = findViewById<Button>(R.id.tabMirror)
         val tabMac = findViewById<Button>(R.id.tabMac)
+        val tabFiles = findViewById<Button>(R.id.tabFiles)
         val tabSync = findViewById<Button>(R.id.tabSync)
 
         fun selectTab(active: Int) {
             panelMirror.visibility = if (active == 0) View.VISIBLE else View.GONE
             panelMac.visibility = if (active == 1) View.VISIBLE else View.GONE
-            panelSync.visibility = if (active == 2) View.VISIBLE else View.GONE
+            panelFiles.visibility = if (active == 2) View.VISIBLE else View.GONE
+            panelSync.visibility = if (active == 3) View.VISIBLE else View.GONE
 
-            listOf(tabMirror, tabMac, tabSync).forEachIndexed { i, btn ->
+            listOf(tabMirror, tabMac, tabFiles, tabSync).forEachIndexed { i, btn ->
                 btn.setBackgroundResource(if (i == active) R.drawable.pill_primary else android.R.color.transparent)
                 btn.setTextColor(if (i == active) Color.WHITE else Color.parseColor("#66141416"))
             }
@@ -107,7 +150,8 @@ class MainActivity : AppCompatActivity() {
 
         tabMirror.setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); selectTab(0) }
         tabMac.setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); selectTab(1) }
-        tabSync.setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); selectTab(2) }
+        tabFiles.setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); selectTab(2) }
+        tabSync.setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); selectTab(3) }
         selectTab(0)
 
         BridgeService.onStatusChange = { msg -> statusText.text = msg }
@@ -120,6 +164,14 @@ class MainActivity : AppCompatActivity() {
             macScreenImg.setImageBitmap(bmp)
             macPlaceholder.visibility = View.GONE
             macScreenImg.visibility = View.VISIBLE
+        }
+        BridgeService.onFileSentAck = { name, ok, err ->
+            val tv = transferStatusViews[name]
+            if (tv != null) {
+                tv.text = if (ok) "Sent ✓" else (err ?: "Failed")
+                tv.setTextColor(Color.parseColor(if (ok) "#22A047" else "#D93025"))
+            }
+            statusText.text = if (ok) "Saved on Mac: $name" else "Transfer failed: $name"
         }
 
         val prefs = getSharedPreferences("mirrorlink", MODE_PRIVATE)
@@ -146,6 +198,22 @@ class MainActivity : AppCompatActivity() {
             statusText.text = "Mirroring stopped"
         }
 
+        findViewById<Button>(R.id.sendFilesBtn).setOnClickListener {
+            filePickerLauncher.launch(arrayOf("*/*"))
+        }
+        findViewById<View>(R.id.pickPhotosRow).setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            filePickerLauncher.launch(arrayOf("image/*", "video/*"))
+        }
+        findViewById<View>(R.id.pickDocsRow).setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            filePickerLauncher.launch(arrayOf("application/pdf", "text/*", "application/msword", "application/vnd.openxmlformats-officedocument.*"))
+        }
+        findViewById<View>(R.id.pickAllRow).setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            filePickerLauncher.launch(arrayOf("*/*"))
+        }
+
         findViewById<Button>(R.id.macCastStartBtn).setOnClickListener {
             BridgeService.sendMacControl(JSONObject().put("action", "start_mac_cast"))
         }
@@ -155,48 +223,54 @@ class MainActivity : AppCompatActivity() {
             macPlaceholder.visibility = View.VISIBLE
         }
 
-        val trackpad = findViewById<View>(R.id.macTrackpad)
-        trackpad.setOnTouchListener { v, event ->
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    lastTouchX = event.x
-                    lastTouchY = event.y
-                    touchDownMs = System.currentTimeMillis()
-                    movedDist = 0f
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = (event.x - lastTouchX) * 1.4f
-                    val dy = (event.y - lastTouchY) * 1.4f
-                    lastTouchX = event.x
-                    lastTouchY = event.y
-                    movedDist += kotlin.math.hypot(dx, dy)
-                    BridgeService.sendMacControl(JSONObject().apply {
-                        put("action", "move")
-                        put("dx", dx.toInt())
-                        put("dy", dy.toInt())
-                    })
-                    true
-                }
-                MotionEvent.ACTION_UP -> {
-                    if (movedDist < 14f && System.currentTimeMillis() - touchDownMs < 250) {
-                        v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        BridgeService.sendMacControl(JSONObject().put("action", "click"))
-                    }
-                    true
-                }
-                else -> false
-            }
+        // Attach MacBook Air multi-touch gestures to both inline and landscape trackpads
+        attachTrackpadGestures(findViewById(R.id.macTrackpad))
+        attachTrackpadGestures(findViewById(R.id.fsTrackpad))
+
+        findViewById<Button>(R.id.openLandscapeTrackpadBtn).setOnClickListener {
+            enterLandscapeTrackpad()
+        }
+        findViewById<Button>(R.id.fsExitTrackpadBtn).setOnClickListener {
+            exitLandscapeTrackpad()
+        }
+        findViewById<Button>(R.id.fsLeftClickBtn).setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            BridgeService.sendMacControl(JSONObject().put("action", "click"))
+        }
+        findViewById<Button>(R.id.fsRightClickBtn).setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            BridgeService.sendMacControl(JSONObject().put("action", "click").put("right", true))
+        }
+        findViewById<Button>(R.id.fsMissionBtn).setOnClickListener {
+            BridgeService.sendMacControl(JSONObject().put("action", "gesture").put("name", "mission_control"))
+        }
+        findViewById<Button>(R.id.fsSpaceLeftBtn).setOnClickListener {
+            BridgeService.sendMacControl(JSONObject().put("action", "gesture").put("name", "space_left"))
+        }
+        findViewById<Button>(R.id.fsSpaceRightBtn).setOnClickListener {
+            BridgeService.sendMacControl(JSONObject().put("action", "gesture").put("name", "space_right"))
+        }
+        findViewById<Button>(R.id.fsVolDownBtn).setOnClickListener {
+            BridgeService.sendMacControl(JSONObject().put("action", "vol_down"))
+        }
+        findViewById<Button>(R.id.fsVolUpBtn).setOnClickListener {
+            BridgeService.sendMacControl(JSONObject().put("action", "vol_up"))
+        }
+        findViewById<Button>(R.id.fsPlayPauseBtn).setOnClickListener {
+            BridgeService.sendMacControl(JSONObject().put("action", "play_pause"))
+        }
+        findViewById<Button>(R.id.fsLockBtn).setOnClickListener {
+            BridgeService.sendMacControl(JSONObject().put("action", "lock"))
         }
 
         findViewById<Button>(R.id.rightClickBtn).setOnClickListener {
             BridgeService.sendMacControl(JSONObject().put("action", "click").put("right", true))
         }
         findViewById<Button>(R.id.scrollUpBtn).setOnClickListener {
-            BridgeService.sendMacControl(JSONObject().put("action", "scroll").put("dy", 4))
+            BridgeService.sendMacControl(JSONObject().put("action", "scroll").put("dy", 80).put("dx", 0))
         }
         findViewById<Button>(R.id.scrollDownBtn).setOnClickListener {
-            BridgeService.sendMacControl(JSONObject().put("action", "scroll").put("dy", -4))
+            BridgeService.sendMacControl(JSONObject().put("action", "scroll").put("dy", -80).put("dx", 0))
         }
 
         val macTextInput = findViewById<EditText>(R.id.macTextInput)
@@ -230,11 +304,250 @@ class MainActivity : AppCompatActivity() {
             BridgeService.sendMacControl(JSONObject().put("action", "lock"))
         }
 
-        findViewById<Button>(R.id.accessBtn).setOnClickListener {
+        // Permissions + live checkmarks
+        accessBtn.setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
-        findViewById<Button>(R.id.notifBtn).setOnClickListener {
+        notifBtn.setOnClickListener {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
+
+        // Notification filter controls
+        val skipOngoingSwitch = findViewById<SwitchCompat>(R.id.skipOngoingSwitch)
+        val filterAppsSwitch = findViewById<SwitchCompat>(R.id.filterAppsSwitch)
+        skipOngoingSwitch.isChecked = prefs.getBoolean("skip_ongoing_notifs", true)
+        filterAppsSwitch.isChecked = prefs.getBoolean("filter_apps_only", false)
+
+        skipOngoingSwitch.setOnCheckedChangeListener { _, checked ->
+            prefs.edit().putBoolean("skip_ongoing_notifs", checked).apply()
+        }
+        filterAppsSwitch.setOnCheckedChangeListener { _, checked ->
+            prefs.edit().putBoolean("filter_apps_only", checked).apply()
+            updateSelectedAppsLabel()
+        }
+        findViewById<Button>(R.id.chooseNotifAppsBtn).setOnClickListener {
+            showAppFilterDialog()
+        }
+
+        updatePermissionBadges()
+        updateSelectedAppsLabel()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updatePermissionBadges()
+        updateSelectedAppsLabel()
+    }
+
+    private fun isAccessibilityEnabled(): Boolean {
+        if (MirrorAccessibilityService.instance != null) return true
+        val enabled = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        return enabled.contains("$packageName/")
+    }
+
+    private fun isNotificationAccessEnabled(): Boolean {
+        return NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
+    }
+
+    private fun updatePermissionBadges() {
+        val accOk = isAccessibilityEnabled()
+        accessBtn.text = if (accOk) "✓ Mac Touch Control Enabled" else "Enable Mac Touch Control"
+        accessBtn.setTextColor(Color.parseColor(if (accOk) "#22A047" else "#0071E3"))
+
+        val notifOk = isNotificationAccessEnabled()
+        notifBtn.text = if (notifOk) "✓ Notification Access Enabled" else "Enable Notification Access"
+        notifBtn.setTextColor(Color.parseColor(if (notifOk) "#22A047" else "#0071E3"))
+    }
+
+    private fun updateSelectedAppsLabel() {
+        val prefs = getSharedPreferences("mirrorlink", MODE_PRIVATE)
+        val onlySelected = prefs.getBoolean("filter_apps_only", false)
+        val allowed = prefs.getStringSet("allowed_notif_pkgs", emptySet()) ?: emptySet()
+        selectedAppsCountText.text = if (onlySelected) {
+            if (allowed.isEmpty()) "0 apps selected (none will be sent)"
+            else "${allowed.size} app(s) allowed"
+        } else {
+            "All non-ongoing apps allowed"
+        }
+    }
+
+    private fun showAppFilterDialog() {
+        val pm = packageManager
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val apps = pm.queryIntentActivities(intent, 0)
+            .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+            .distinctBy { it.first }
+            .filter { it.first != packageName }
+            .sortedBy { it.second.lowercase() }
+
+        if (apps.isEmpty()) {
+            statusText.text = "No apps found to filter"
+            return
+        }
+
+        val prefs = getSharedPreferences("mirrorlink", MODE_PRIVATE)
+        val currentAllowed = (prefs.getStringSet("allowed_notif_pkgs", emptySet()) ?: emptySet()).toMutableSet()
+        val labels = apps.map { it.second }.toTypedArray()
+        val checked = BooleanArray(apps.size) { i -> currentAllowed.contains(apps[i].first) }
+
+        AlertDialog.Builder(this)
+            .setTitle("Allow Notifications From")
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+                val pkg = apps[which].first
+                if (isChecked) currentAllowed.add(pkg) else currentAllowed.remove(pkg)
+            }
+            .setPositiveButton("Save") { _, _ ->
+                prefs.edit()
+                    .putStringSet("allowed_notif_pkgs", currentAllowed)
+                    .putBoolean("filter_apps_only", true)
+                    .apply()
+                findViewById<SwitchCompat>(R.id.filterAppsSwitch).isChecked = true
+                updateSelectedAppsLabel()
+                statusText.text = "Updated notification filter (${currentAllowed.size} apps)"
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun enterLandscapeTrackpad() {
+        mainScrollView.visibility = View.GONE
+        bottomTabBar.visibility = View.GONE
+        trackpadLandscapeOverlay.visibility = View.VISIBLE
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    }
+
+    private fun exitLandscapeTrackpad() {
+        trackpadLandscapeOverlay.visibility = View.GONE
+        mainScrollView.visibility = View.VISIBLE
+        bottomTabBar.visibility = View.VISIBLE
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun attachTrackpadGestures(view: View) {
+        var lastX = 0f
+        var lastY = 0f
+        var startX = 0f
+        var startY = 0f
+        var downMs = 0L
+        var maxPointers = 0
+        var totalMove = 0f
+        var gestureFired = false
+
+        view.setOnTouchListener { v, event ->
+            val count = event.pointerCount
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
+                    lastX = event.x
+                    lastY = event.y
+                    startX = event.x
+                    startY = event.y
+                    downMs = System.currentTimeMillis()
+                    maxPointers = 1
+                    totalMove = 0f
+                    gestureFired = false
+                    true
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
+                    if (count > maxPointers) maxPointers = count
+                    // Reset centroid so switching from 1 -> 2 -> 3 fingers doesn't jump
+                    var cx = 0f
+                    var cy = 0f
+                    for (i in 0 until count) {
+                        cx += event.getX(i)
+                        cy += event.getY(i)
+                    }
+                    lastX = cx / count
+                    lastY = cy / count
+                    startX = lastX
+                    startY = lastY
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
+                    var cx = 0f
+                    var cy = 0f
+                    for (i in 0 until count) {
+                        cx += event.getX(i)
+                        cy += event.getY(i)
+                    }
+                    cx /= count
+                    cy /= count
+                    val dx = cx - lastX
+                    val dy = cy - lastY
+                    lastX = cx
+                    lastY = cy
+                    totalMove += kotlin.math.hypot(dx, dy)
+
+                    when (count) {
+                        1 -> {
+                            val mx = (dx * 1.85f).toInt()
+                            val my = (dy * 1.85f).toInt()
+                            if (mx != 0 || my != 0) {
+                                BridgeService.sendMacControl(JSONObject().apply {
+                                    put("action", "move")
+                                    put("dx", mx)
+                                    put("dy", my)
+                                })
+                            }
+                        }
+                        2 -> {
+                            // Natural smooth MacBook two-finger scrolling
+                            val sx = (dx * 1.6f).toInt()
+                            val sy = (dy * 1.6f).toInt()
+                            if (sx != 0 || sy != 0) {
+                                BridgeService.sendMacControl(JSONObject().apply {
+                                    put("action", "scroll")
+                                    put("dx", sx)
+                                    put("dy", sy)
+                                })
+                            }
+                        }
+                        3 -> {
+                            if (!gestureFired) {
+                                val tdx = cx - startX
+                                val tdy = cy - startY
+                                val thresh = 95f
+                                if (kotlin.math.abs(tdy) > thresh && kotlin.math.abs(tdy) > kotlin.math.abs(tdx)) {
+                                    gestureFired = true
+                                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    val name = if (tdy < 0) "mission_control" else "app_expose"
+                                    BridgeService.sendMacControl(JSONObject().put("action", "gesture").put("name", name))
+                                } else if (kotlin.math.abs(tdx) > thresh && kotlin.math.abs(tdx) > kotlin.math.abs(tdy)) {
+                                    gestureFired = true
+                                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    val name = if (tdx < 0) "space_right" else "space_left"
+                                    BridgeService.sendMacControl(JSONObject().put("action", "gesture").put("name", name))
+                                }
+                            }
+                        }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    v.parent?.requestDisallowInterceptTouchEvent(false)
+                    val dt = System.currentTimeMillis() - downMs
+                    if (totalMove < 18f && dt < 280L) {
+                        v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        if (maxPointers == 1) {
+                            BridgeService.sendMacControl(JSONObject().put("action", "click"))
+                        } else if (maxPointers == 2) {
+                            BridgeService.sendMacControl(JSONObject().put("action", "click").put("right", true))
+                        }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    v.parent?.requestDisallowInterceptTouchEvent(false)
+                    true
+                }
+                else -> false
+            }
         }
     }
 
@@ -243,7 +556,158 @@ class MainActivity : AppCompatActivity() {
         BridgeService.onConnectedChange = null
         BridgeService.onCastRequested = null
         BridgeService.onMacFrame = null
+        BridgeService.onFileSentAck = null
         super.onDestroy()
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun formatSize(bytes: Long): String {
+        if (bytes < 1024) return "$bytes B"
+        if (bytes < 1024 * 1024) return String.format("%.1f KB", bytes / 1024.0)
+        return String.format("%.2f MB", bytes / (1024.0 * 1024.0))
+    }
+
+    private fun addTransferRow(name: String, mime: String, sizeBytes: Long, initialStatus: String): TextView {
+        filesEmptyText.visibility = View.GONE
+        val (badgeLabel, badgeRes) = when {
+            mime.startsWith("image/") || mime.startsWith("video/") -> Pair("IMG", R.drawable.file_tile_indigo)
+            mime.contains("pdf") || name.endsWith(".pdf", true) -> Pair("PDF", R.drawable.file_tile_orange)
+            else -> Pair("FILE", R.drawable.file_tile_blue)
+        }
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(9), 0, dp(9))
+        }
+
+        val badge = TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+            setBackgroundResource(badgeRes)
+            gravity = Gravity.CENTER
+            text = badgeLabel
+            textSize = 9.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+        }
+
+        val meta = LinearLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(11)
+                marginEnd = dp(8)
+            }
+            orientation = LinearLayout.VERTICAL
+        }
+
+        val nameView = TextView(this).apply {
+            text = name
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#141416"))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+        }
+
+        val sizeView = TextView(this).apply {
+            text = formatSize(sizeBytes)
+            textSize = 11f
+            setTextColor(Color.parseColor("#66141416"))
+        }
+
+        val statusView = TextView(this).apply {
+            text = initialStatus
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#0071E3"))
+        }
+
+        meta.addView(nameView)
+        meta.addView(sizeView)
+        row.addView(badge)
+        row.addView(meta)
+        row.addView(statusView)
+
+        if (filesTransferList.childCount > 0) {
+            val divider = View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)).apply {
+                    marginStart = dp(45)
+                }
+                setBackgroundColor(Color.parseColor("#14000000"))
+            }
+            filesTransferList.addView(divider, 0)
+        }
+        filesTransferList.addView(row, 0)
+        transferStatusViews[name] = statusView
+        return statusView
+    }
+
+    private fun queryFileMeta(uri: Uri): Pair<String, Long> {
+        var name = "file_${System.currentTimeMillis()}"
+        var size = 0L
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                val nIdx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                val sIdx = c.getColumnIndex(OpenableColumns.SIZE)
+                if (nIdx >= 0 && !c.isNull(nIdx)) name = c.getString(nIdx)
+                if (sIdx >= 0 && !c.isNull(sIdx)) size = c.getLong(sIdx)
+            }
+        }
+        return Pair(name, size)
+    }
+
+    private fun sendFileToMac(uri: Uri) {
+        val (name, size) = queryFileMeta(uri)
+        val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+        val statusView = addTransferRow(name, mime, size, "Sending…")
+
+        if (!BridgeService.isConnected()) {
+            statusView.text = "Offline"
+            statusView.setTextColor(Color.parseColor("#D93025"))
+            statusText.text = "Connect to your Mac first"
+            return
+        }
+        if (size > maxFileBytes) {
+            statusView.text = ">25 MB"
+            statusView.setTextColor(Color.parseColor("#D93025"))
+            statusText.text = "File too large (max 25 MB per file)"
+            return
+        }
+
+        statusText.text = "Sending $name to Mac..."
+        Thread {
+            try {
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("Cannot read file")
+                if (bytes.size.toLong() > maxFileBytes) {
+                    runOnUiThread {
+                        statusView.text = ">25 MB"
+                        statusView.setTextColor(Color.parseColor("#D93025"))
+                    }
+                    return@Thread
+                }
+                val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                val sent = BridgeService.sendJson(JSONObject().apply {
+                    put("type", "file_from_phone")
+                    put("name", name)
+                    put("mime", mime)
+                    put("size", bytes.size)
+                    put("data", encoded)
+                })
+                if (!sent) {
+                    runOnUiThread {
+                        statusView.text = "Failed"
+                        statusView.setTextColor(Color.parseColor("#D93025"))
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    statusView.text = "Error"
+                    statusView.setTextColor(Color.parseColor("#D93025"))
+                    statusText.text = "Send failed: ${e.message}"
+                }
+            }
+        }.start()
     }
 
     private fun requestScreenCast() {

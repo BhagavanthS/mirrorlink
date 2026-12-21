@@ -144,7 +144,14 @@ function handleMacControl(msg) {
       sendPointerCmd({ action: 'click', right: Boolean(msg.right) });
       break;
     case 'scroll':
-      sendPointerCmd({ action: 'scroll', dy: Math.round(msg.dy || 0) });
+      sendPointerCmd({ action: 'scroll', dy: Math.round(msg.dy || 0), dx: Math.round(msg.dx || 0) });
+      break;
+    case 'gesture':
+      if (msg.name === 'mission_control') runOsascript('tell application "System Events" to key code 126 using control down');
+      else if (msg.name === 'app_expose') runOsascript('tell application "System Events" to key code 125 using control down');
+      else if (msg.name === 'space_left') runOsascript('tell application "System Events" to key code 123 using control down');
+      else if (msg.name === 'space_right') runOsascript('tell application "System Events" to key code 124 using control down');
+      else if (msg.name === 'show_desktop') runOsascript('tell application "System Events" to key code 103');
       break;
     case 'start_mac_cast':
       sendToUI('mac-cast-command', { start: true });
@@ -181,6 +188,10 @@ function startBridgeServer() {
 
     ws.on('message', (raw, isBinary) => {
       if (isBinary) {
+        if (raw.length > 1 && raw[0] === 0x02) {
+          sendToUI('phone-audio', raw.subarray(1).toString('base64'));
+          return;
+        }
         sendToUI('screen-frame', `data:image/jpeg;base64,${raw.toString('base64')}`);
         return;
       }

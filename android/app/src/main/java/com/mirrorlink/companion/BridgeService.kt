@@ -18,7 +18,16 @@ import android.graphics.BitmapFactory
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioPlaybackCaptureConfiguration
+import android.media.AudioRecord
 import android.media.ImageReader
+import android.os.PowerManager
+import androidx.core.content.ContextCompat
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.BatteryManager
@@ -61,6 +70,11 @@ class BridgeService : Service() {
     private var captureThread: HandlerThread? = null
     private var captureHandler: Handler? = null
     private var lastFrameMs = 0L
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var audioRecord: AudioRecord? = null
+    private var audioThread: Thread? = null
+    @Volatile private var audioStreaming = false
+    @Volatile private var phoneAudioEnabled = true
 
     companion object {
         const val ACTION_CONNECT = "connect"
@@ -222,6 +236,11 @@ class BridgeService : Service() {
                         "control" -> handleControl(obj)
                         "start_cast_request" -> mainHandler.post { onCastRequested?.invoke() }
                         "stop_cast_request" -> mainHandler.post { stopScreenCapture() }
+                        "audio_option" -> {
+                            phoneAudioEnabled = obj.optBoolean("phoneAudioOnMac", true)
+                            if (phoneAudioEnabled && mediaProjection != null) startAudioCapture(mediaProjection!!)
+                            else if (!phoneAudioEnabled) stopAudioCapture()
+                        }
                         "file" -> saveReceivedFile(obj.optString("name"), obj.optString("data"))
                         "file_sent_ack" -> {
                             val ackName = obj.optString("name")
@@ -393,6 +412,8 @@ class BridgeService : Service() {
             null,
             captureHandler
         )
+        acquireWakeLock()
+        if (phoneAudioEnabled) startAudioCapture(projection)
         sendJson(JSONObject().apply {
             put("type", "cast_state")
             put("casting", true)
@@ -400,7 +421,88 @@ class BridgeService : Service() {
         updateStatus("Mirroring live to Mac")
     }
 
+    private fun acquireWakeLock() {
+        try {
+            if (wakeLock?.isHeld == true) return
+            val pm = getSystemService(POWER_SERVICE) as PowerManager
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MirrorLink::CastWakeLock").apply {
+                acquire(6 * 60 * 60 * 1000L)
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun releaseWakeLock() {
+        try {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        } catch (_: Exception) {}
+        wakeLock = null
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startAudioCapture(projection: MediaProjection) {
+        if (Build.VERSION.SDK_INT < 29 || audioStreaming) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            updateStatus("Allow microphone permission for YouTube audio")
+            return
+        }
+        try {
+            val sampleRate = 24000
+            val channelMask = AudioFormat.CHANNEL_IN_MONO
+            val encoding = AudioFormat.ENCODING_PCM_16BIT
+            val minBuf = AudioRecord.getMinBufferSize(sampleRate, channelMask, encoding).coerceAtLeast(2400)
+            val config = AudioPlaybackCaptureConfiguration.Builder(projection)
+                .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+                .addMatchingUsage(AudioAttributes.USAGE_GAME)
+                .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
+                .build()
+            val format = AudioFormat.Builder()
+                .setEncoding(encoding)
+                .setSampleRate(sampleRate)
+                .setChannelMask(channelMask)
+                .build()
+            val record = AudioRecord.Builder()
+                .setAudioFormat(format)
+                .setBufferSizeInBytes(minBuf * 2)
+                .setAudioPlaybackCaptureConfig(config)
+                .build()
+            if (record.state != AudioRecord.STATE_INITIALIZED) {
+                record.release()
+                return
+            }
+            audioRecord = record
+            audioStreaming = true
+            record.startRecording()
+            audioThread = Thread {
+                val pcm = ByteArray(2400)
+                val packet = ByteArray(pcm.size + 1)
+                packet[0] = 0x02
+                while (audioStreaming) {
+                    val read = record.read(pcm, 0, pcm.size)
+                    if (read > 0) {
+                        val ws = activeSocket ?: continue
+                        System.arraycopy(pcm, 0, packet, 1, read)
+                        ws.send(packet.copyOf(read + 1).toByteString())
+                    }
+                }
+            }.apply { start() }
+        } catch (_: Exception) {
+            stopAudioCapture()
+        }
+    }
+
+    private fun stopAudioCapture() {
+        audioStreaming = false
+        try { audioRecord?.stop() } catch (_: Exception) {}
+        try { audioRecord?.release() } catch (_: Exception) {}
+        audioRecord = null
+        audioThread = null
+    }
+
     private fun stopScreenCapture() {
+        stopAudioCapture()
+        releaseWakeLock()
         try { virtualDisplay?.release() } catch (_: Exception) {}
         try { imageReader?.close() } catch (_: Exception) {}
         try { projectionCallback?.let { mediaProjection?.unregisterCallback(it) } } catch (_: Exception) {}

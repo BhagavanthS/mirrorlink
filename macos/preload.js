@@ -21,5 +21,6 @@ contextBridge.exposeInMainWorld('mirrorLink', {
   onBattery: (cb) => ipcRenderer.on('phone-battery', (_, d) => cb(d)),
   onClipboard: (cb) => ipcRenderer.on('phone-clipboard', (_, d) => cb(d)),
   onFileStatus: (cb) => ipcRenderer.on('file-status', (_, d) => cb(d)),
-  onPhoneFileReceived: (cb) => ipcRenderer.on('phone-file-received', (_, d) => cb(d))
+  onPhoneFileReceived: (cb) => ipcRenderer.on('phone-file-received', (_, d) => cb(d)),
+  onPhoneAudio: (cb) => ipcRenderer.on('phone-audio', (_, d) => cb(d))
 });

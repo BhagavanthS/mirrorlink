@@ -22,7 +22,9 @@ cg.CGEventGetLocation.restype = CGPoint
 cg.CGEventCreateMouseEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint32, CGPoint, ctypes.c_uint32]
 cg.CGEventCreateMouseEvent.restype = ctypes.c_void_p
 
-cg.CGEventCreateScrollWheelEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_int32]
+cg.CGEventCreateScrollWheelEvent.argtypes = [
+    ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_int32, ctypes.c_int32
+]
 cg.CGEventCreateScrollWheelEvent.restype = ctypes.c_void_p
 
 cg.CGEventPost.argtypes = [ctypes.c_uint32, ctypes.c_void_p]
@@ -39,7 +41,7 @@ K_RIGHT_UP = 4
 K_MOUSE_MOVED = 5
 K_BTN_LEFT = 0
 K_BTN_RIGHT = 1
-K_SCROLL_UNIT_LINE = 1
+K_SCROLL_UNIT_PIXEL = 0
 
 
 def get_cursor():
@@ -70,8 +72,8 @@ def click(right=False):
     cf.CFRelease(ev_u)
 
 
-def scroll(dy):
-    ev = cg.CGEventCreateScrollWheelEvent(None, K_SCROLL_UNIT_LINE, 1, int(dy))
+def scroll(dy, dx=0):
+    ev = cg.CGEventCreateScrollWheelEvent(None, K_SCROLL_UNIT_PIXEL, 2, int(dy), int(dx))
     cg.CGEventPost(K_HID_TAP, ev)
     cf.CFRelease(ev)
 
@@ -89,7 +91,7 @@ def main():
             elif action == "click":
                 click(bool(cmd.get("right", False)))
             elif action == "scroll":
-                scroll(int(cmd.get("dy", 0)))
+                scroll(int(cmd.get("dy", 0)), int(cmd.get("dx", 0)))
         except Exception as exc:
             print(f"ERR:{exc}", file=sys.stderr, flush=True)
 
