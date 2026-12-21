@@ -243,14 +243,27 @@
                             android:id="@+id/macCastStopBtn"
                             android:layout_width="wrap_content"
                             android:layout_height="40dp"
-                            android:layout_marginStart="8dp"
+                            android:layout_marginStart="6dp"
                             android:background="@drawable/pill_secondary"
-                            android:paddingStart="18dp"
-                            android:paddingEnd="18dp"
+                            android:paddingStart="14dp"
+                            android:paddingEnd="14dp"
                             android:stateListAnimator="@null"
                             android:text="Stop"
                             android:textAllCaps="false"
                             android:textColor="#141416" />
+
+                        <Button
+                            android:id="@+id/macHalfScreenBtn"
+                            android:layout_width="wrap_content"
+                            android:layout_height="40dp"
+                            android:layout_marginStart="6dp"
+                            android:background="@drawable/pill_secondary"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:stateListAnimator="@null"
+                            android:text="⤢ Half"
+                            android:textAllCaps="false"
+                            android:textColor="#0071E3" />
                     </LinearLayout>
                 </LinearLayout>
 
@@ -1267,6 +1280,282 @@
                 android:textSize="11sp" />
             </LinearLayout>
         </ScrollView>
+    </LinearLayout>
+
+    <!-- HALF-SCREEN MAC MIRROR (TOP) + TRACKPAD & SIDE RAIL (BOTTOM) -->
+    <LinearLayout
+        android:id="@+id/macSplitOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#0D111A"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <!-- TOP HALF: MAC SCREEN MIRROR -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:background="#090C12">
+
+            <ImageView
+                android:id="@+id/splitMacScreenImg"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:scaleType="fitCenter"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/splitMacPlaceholder"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:text="Connecting to Mac screen..."
+                android:textColor="#AAFFFFFF"
+                android:textSize="13sp" />
+
+            <Button
+                android:id="@+id/splitExitBtn"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_gravity="top|end"
+                android:layout_margin="12dp"
+                android:background="@drawable/pill_secondary"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:stateListAnimator="@null"
+                android:text="✕ Exit"
+                android:textAllCaps="false"
+                android:textColor="#D93025"
+                android:textSize="11sp" />
+        </FrameLayout>
+
+        <!-- BOTTOM HALF: TRACKPAD + SCROLLABLE SIDE BUTTONS -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="horizontal"
+            android:padding="10dp">
+
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1">
+
+                <View
+                    android:id="@+id/splitTrackpad"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/trackpad_bg" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:text="Trackpad
+1F Move/Tap • 2F Scroll
+3F Spaces / Mission Ctrl"
+                    android:textColor="#88FFFFFF"
+                    android:textSize="11sp" />
+            </FrameLayout>
+
+            <ScrollView
+                android:layout_width="112dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="8dp"
+                android:fillViewport="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingBottom="8dp">
+
+                    <Button
+                        android:id="@+id/splitLeftClickBtn"
+                        android:layout_width="match_parent"
+                        android:layout_height="36dp"
+                        android:background="@drawable/pill_primary"
+                        android:stateListAnimator="@null"
+                        android:text="Left Click"
+                        android:textAllCaps="false"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/splitRightClickBtn"
+                            android:layout_width="0dp"
+                            android:layout_height="34dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/pill_secondary"
+                            android:stateListAnimator="@null"
+                            android:text="Right"
+                            android:textAllCaps="false"
+                            android:textColor="#141416"
+                            android:textSize="10sp" />
+
+                        <Button
+                            android:id="@+id/splitMiddleClickBtn"
+                            android:layout_width="0dp"
+                            android:layout_height="34dp"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/pill_secondary"
+                            android:stateListAnimator="@null"
+                            android:text="Mid"
+                            android:textAllCaps="false"
+                            android:textColor="#141416"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+
+                    <Button
+                        android:id="@+id/splitDragLockBtn"
+                        android:layout_width="match_parent"
+                        android:layout_height="34dp"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/pill_secondary"
+                        android:stateListAnimator="@null"
+                        android:text="Drag: Off"
+                        android:textAllCaps="false"
+                        android:textColor="#0071E3"
+                        android:textSize="10sp" />
+
+                    <Button
+                        android:id="@+id/splitMissionBtn"
+                        android:layout_width="match_parent"
+                        android:layout_height="34dp"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/pill_secondary"
+                        android:stateListAnimator="@null"
+                        android:text="Mission"
+                        android:textAllCaps="false"
+                        android:textColor="#0071E3"
+                        android:textSize="10sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/splitSpaceLeftBtn"
+                            android:layout_width="0dp"
+                            android:layout_height="34dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/pill_secondary"
+                            android:stateListAnimator="@null"
+                            android:text="‹ Sp"
+                            android:textAllCaps="false"
+                            android:textSize="10sp" />
+
+                        <Button
+                            android:id="@+id/splitSpaceRightBtn"
+                            android:layout_width="0dp"
+                            android:layout_height="34dp"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/pill_secondary"
+                            android:stateListAnimator="@null"
+                            android:text="Sp ›"
+                            android:textAllCaps="false"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/splitVolDownBtn"
+                            android:layout_width="0dp"
+                            android:layout_height="34dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/pill_secondary"
+                            android:stateListAnimator="@null"
+                            android:text="Vol −"
+                            android:textAllCaps="false"
+                            android:textSize="10sp" />
+
+                        <Button
+                            android:id="@+id/splitVolUpBtn"
+                            android:layout_width="0dp"
+                            android:layout_height="34dp"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/pill_secondary"
+                            android:stateListAnimator="@null"
+                            android:text="Vol +"
+                            android:textAllCaps="false"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+
+                    <Button
+                        android:id="@+id/splitPlayPauseBtn"
+                        android:layout_width="match_parent"
+                        android:layout_height="34dp"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/pill_secondary"
+                        android:stateListAnimator="@null"
+                        android:text="Play/Pause"
+                        android:textAllCaps="false"
+                        android:textSize="10sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/splitMicBtn"
+                            android:layout_width="0dp"
+                            android:layout_height="34dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/pill_secondary"
+                            android:stateListAnimator="@null"
+                            android:text="🎤"
+                            android:textAllCaps="false"
+                            android:textColor="#0071E3"
+                            android:textSize="12sp" />
+
+                        <Button
+                            android:id="@+id/splitKeyboardBtn"
+                            android:layout_width="0dp"
+                            android:layout_height="34dp"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/pill_secondary"
+                            android:stateListAnimator="@null"
+                            android:text="⌨"
+                            android:textAllCaps="false"
+                            android:textColor="#141416"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <Button
+                        android:id="@+id/splitLockBtn"
+                        android:layout_width="match_parent"
+                        android:layout_height="34dp"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/pill_secondary"
+                        android:stateListAnimator="@null"
+                        android:text="Lock"
+                        android:textAllCaps="false"
+                        android:textColor="#0071E3"
+                        android:textSize="10sp" />
+                </LinearLayout>
+            </ScrollView>
+        </LinearLayout>
     </LinearLayout>
 
     <!-- PURE BLACK OLED DIM / SCREEN-OFF OVERLAY -->

@@ -57,6 +57,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var mainScrollView: View
     private lateinit var bottomTabBar: View
     private lateinit var trackpadLandscapeOverlay: View
+    private lateinit var macSplitOverlay: View
+    private lateinit var splitMacScreenImg: ImageView
+    private lateinit var splitMacPlaceholder: TextView
     private lateinit var screenOffOverlay: View
     private var savedBrightness = -1f
     private var lastDimTapMs = 0L
@@ -145,6 +148,9 @@ class MainActivity : AppCompatActivity() {
         mainScrollView = findViewById(R.id.mainScrollView)
         bottomTabBar = findViewById(R.id.bottomTabBar)
         trackpadLandscapeOverlay = findViewById(R.id.trackpadLandscapeOverlay)
+        macSplitOverlay = findViewById(R.id.macSplitOverlay)
+        splitMacScreenImg = findViewById(R.id.splitMacScreenImg)
+        splitMacPlaceholder = findViewById(R.id.splitMacPlaceholder)
         screenOffOverlay = findViewById(R.id.screenOffOverlay)
 
         val panelMirror = findViewById<View>(R.id.panelMirror)
@@ -191,6 +197,7 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (screenOffOverlay.visibility == View.VISIBLE) setScreenDim(false)
+                else if (macSplitOverlay.visibility == View.VISIBLE) exitMacSplitMode()
                 else if (trackpadLandscapeOverlay.visibility == View.VISIBLE) exitLandscapeTrackpad()
                 else { isEnabled = false; onBackPressedDispatcher.onBackPressed() }
             }
@@ -199,6 +206,9 @@ class MainActivity : AppCompatActivity() {
             macScreenImg.setImageBitmap(bmp)
             macPlaceholder.visibility = View.GONE
             macScreenImg.visibility = View.VISIBLE
+            splitMacScreenImg.setImageBitmap(bmp)
+            splitMacPlaceholder.visibility = View.GONE
+            splitMacScreenImg.visibility = View.VISIBLE
         }
         BridgeService.onFileSentAck = { name, ok, err ->
             val tv = transferStatusViews[name]
@@ -257,11 +267,20 @@ class MainActivity : AppCompatActivity() {
             BridgeService.sendMacControl(JSONObject().put("action", "stop_mac_cast"))
             macScreenImg.visibility = View.GONE
             macPlaceholder.visibility = View.VISIBLE
+            splitMacScreenImg.visibility = View.GONE
+            splitMacPlaceholder.visibility = View.VISIBLE
+        }
+        findViewById<Button>(R.id.macHalfScreenBtn).setOnClickListener {
+            enterMacSplitMode()
+        }
+        findViewById<Button>(R.id.splitExitBtn).setOnClickListener {
+            exitMacSplitMode()
         }
 
         // Attach MacBook Air multi-touch gestures to both inline and landscape trackpads
         attachTrackpadGestures(findViewById(R.id.macTrackpad))
         attachTrackpadGestures(findViewById(R.id.fsTrackpad))
+        attachTrackpadGestures(findViewById(R.id.splitTrackpad))
 
         findViewById<Button>(R.id.openLandscapeTrackpadBtn).setOnClickListener {
             enterLandscapeTrackpad()
@@ -323,6 +342,7 @@ class MainActivity : AppCompatActivity() {
 
         val dragLockBtn = findViewById<Button>(R.id.dragLockBtn)
         val fsDragLockBtn = findViewById<Button>(R.id.fsDragLockBtn)
+        val splitDragLockBtn = findViewById<Button>(R.id.splitDragLockBtn)
         fun syncDragLockUi() {
             dragLockBtn.text = if (dragLocked) "Drag: On" else "Drag: Off"
             dragLockBtn.setBackgroundResource(if (dragLocked) R.drawable.pill_primary else R.drawable.pill_secondary)
@@ -330,6 +350,9 @@ class MainActivity : AppCompatActivity() {
             fsDragLockBtn.text = if (dragLocked) "Drag Lock: On" else "Drag Lock: Off"
             fsDragLockBtn.setBackgroundResource(if (dragLocked) R.drawable.pill_primary else R.drawable.pill_secondary)
             fsDragLockBtn.setTextColor(if (dragLocked) Color.WHITE else Color.parseColor("#0071E3"))
+            splitDragLockBtn.text = if (dragLocked) "Drag: On" else "Drag: Off"
+            splitDragLockBtn.setBackgroundResource(if (dragLocked) R.drawable.pill_primary else R.drawable.pill_secondary)
+            splitDragLockBtn.setTextColor(if (dragLocked) Color.WHITE else Color.parseColor("#0071E3"))
         }
         val toggleDragLock = {
             dragLocked = !dragLocked
@@ -338,6 +361,63 @@ class MainActivity : AppCompatActivity() {
         }
         dragLockBtn.setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); toggleDragLock() }
         fsDragLockBtn.setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); toggleDragLock() }
+        splitDragLockBtn.setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); toggleDragLock() }
+
+        findViewById<Button>(R.id.splitLeftClickBtn).setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            BridgeService.sendMacControl(JSONObject().put("action", "click"))
+        }
+        findViewById<Button>(R.id.splitRightClickBtn).setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            BridgeService.sendMacControl(JSONObject().put("action", "click").put("right", true))
+        }
+        findViewById<Button>(R.id.splitMiddleClickBtn).setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            BridgeService.sendMacControl(JSONObject().put("action", "click").put("button", "middle"))
+        }
+        findViewById<Button>(R.id.splitMissionBtn).setOnClickListener {
+            BridgeService.sendMacControl(JSONObject().put("action", "gesture").put("name", "mission_control"))
+        }
+        findViewById<Button>(R.id.splitSpaceLeftBtn).setOnClickListener {
+            BridgeService.sendMacControl(JSONObject().put("action", "gesture").put("name", "space_left"))
+        }
+        findViewById<Button>(R.id.splitSpaceRightBtn).setOnClickListener {
+            BridgeService.sendMacControl(JSONObject().put("action", "gesture").put("name", "space_right"))
+        }
+        findViewById<Button>(R.id.splitVolDownBtn).setOnClickListener {
+            BridgeService.sendMacControl(JSONObject().put("action", "vol_down"))
+        }
+        findViewById<Button>(R.id.splitVolUpBtn).setOnClickListener {
+            BridgeService.sendMacControl(JSONObject().put("action", "vol_up"))
+        }
+        findViewById<Button>(R.id.splitPlayPauseBtn).setOnClickListener {
+            BridgeService.sendMacControl(JSONObject().put("action", "play_pause"))
+        }
+        findViewById<Button>(R.id.splitMicBtn).setOnClickListener {
+            try {
+                voiceLauncher.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak text to type on your Mac")
+                })
+            } catch (_: Exception) {
+                statusText.text = "Voice recognition unavailable"
+            }
+        }
+        findViewById<Button>(R.id.splitKeyboardBtn).setOnClickListener {
+            val input = EditText(this).apply { hint = "Type text to Mac..." }
+            AlertDialog.Builder(this)
+                .setTitle("Send Text to Mac")
+                .setView(input)
+                .setPositiveButton("Send") { _, _ ->
+                    val txt = input.text.toString()
+                    if (txt.isNotEmpty()) BridgeService.sendMacControl(JSONObject().put("action", "text").put("text", txt))
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
+        findViewById<Button>(R.id.splitLockBtn).setOnClickListener {
+            BridgeService.sendMacControl(JSONObject().put("action", "lock"))
+        }
         findViewById<Button>(R.id.middleClickBtn).setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             BridgeService.sendMacControl(JSONObject().put("action", "click").put("button", "middle"))
@@ -540,6 +620,24 @@ class MainActivity : AppCompatActivity() {
         bottomTabBar.visibility = View.GONE
         trackpadLandscapeOverlay.visibility = View.VISIBLE
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    }
+
+    private fun enterMacSplitMode() {
+        mainScrollView.visibility = View.GONE
+        bottomTabBar.visibility = View.GONE
+        trackpadLandscapeOverlay.visibility = View.GONE
+        macSplitOverlay.visibility = View.VISIBLE
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        if (splitMacScreenImg.visibility != View.VISIBLE) {
+            BridgeService.sendMacControl(JSONObject().put("action", "start_mac_cast"))
+        }
+    }
+
+    private fun exitMacSplitMode() {
+        macSplitOverlay.visibility = View.GONE
+        mainScrollView.visibility = View.VISIBLE
+        bottomTabBar.visibility = View.VISIBLE
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     }
 
     private fun exitLandscapeTrackpad() {
