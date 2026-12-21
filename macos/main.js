@@ -1,8 +1,9 @@
-const { app, BrowserWindow, ipcMain, Notification, clipboard, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, Notification, clipboard, dialog, desktopCapturer } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const dgram = require('dgram');
+const { execFile } = require('child_process');
 const WebSocket = require('ws');
 const QRCode = require('qrcode');
 
@@ -47,6 +48,80 @@ function sendToPhone(obj) {
   return false;
 }
 
+function runOsascript(script) {
+  execFile('/usr/bin/osascript', ['-e', script], () => {});
+}
+
+function handleMacControl(msg) {
+  switch (msg.action) {
+    case 'vol_up':
+      runOsascript('set volume output volume ((output volume of (get volume settings)) + 8)');
+      break;
+    case 'vol_down':
+      runOsascript('set volume output volume ((output volume of (get volume settings)) - 8)');
+      break;
+    case 'mute':
+      runOsascript('set volume output muted (not (output muted of (get volume settings)))');
+      break;
+    case 'play_pause':
+      runOsascript('tell application "System Events" to key code 49');
+      break;
+    case 'lock':
+      execFile('/usr/bin/pmset', ['displaysleepnow'], () => {});
+      break;
+    case 'key':
+      if (msg.key === 'enter') runOsascript('tell application "System Events" to key code 36');
+      else if (msg.key === 'backspace') runOsascript('tell application "System Events" to key code 51');
+      else if (msg.key === 'escape') runOsascript('tell application "System Events" to key code 53');
+      else if (msg.key === 'left') runOsascript('tell application "System Events" to key code 123');
+      else if (msg.key === 'right') runOsascript('tell application "System Events" to key code 124');
+      else if (msg.key === 'up') runOsascript('tell application "System Events" to key code 126');
+      else if (msg.key === 'down') runOsascript('tell application "System Events" to key code 125');
+      break;
+    case 'text':
+      if (typeof msg.text === 'string' && msg.text.length) {
+        const escaped = msg.text.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+        runOsascript(`tell application "System Events" to keystroke "${escaped}"`);
+      }
+      break;
+    case 'move': {
+      const dx = Math.round(msg.dx || 0);
+      const dy = Math.round(msg.dy || 0);
+      if (dx !== 0 || dy !== 0) {
+        execFile('/usr/bin/python3', [
+          '-c',
+          `import Quartz; p=Quartz.CGEventGetLocation(Quartz.CGEventCreate(None)); e=Quartz.CGEventCreateMouseEvent(None, Quartz.kCGEventMouseMoved, (p.x+${dx}, p.y+${dy}), 0); Quartz.CGEventPost(Quartz.kCGHIDEventTap, e)`
+        ], () => {});
+      }
+      break;
+    }
+    case 'click': {
+      const btn = msg.right ? 'kCGMouseButtonRight' : 'kCGMouseButtonLeft';
+      const down = msg.right ? 'kCGEventRightMouseDown' : 'kCGEventLeftMouseDown';
+      const up = msg.right ? 'kCGEventRightMouseUp' : 'kCGEventLeftMouseUp';
+      execFile('/usr/bin/python3', [
+        '-c',
+        `import Quartz; p=Quartz.CGEventGetLocation(Quartz.CGEventCreate(None)); Quartz.CGEventPost(Quartz.kCGHIDEventTap, Quartz.CGEventCreateMouseEvent(None, Quartz.${down}, p, Quartz.${btn})); Quartz.CGEventPost(Quartz.kCGHIDEventTap, Quartz.CGEventCreateMouseEvent(None, Quartz.${up}, p, Quartz.${btn}))`
+      ], () => {});
+      break;
+    }
+    case 'scroll': {
+      const dy = Math.round(msg.dy || 0);
+      execFile('/usr/bin/python3', [
+        '-c',
+        `import Quartz; e=Quartz.CGEventCreateScrollWheelEvent(None, Quartz.kCGScrollEventUnitLine, 1, ${dy}); Quartz.CGEventPost(Quartz.kCGHIDEventTap, e)`
+      ], () => {});
+      break;
+    }
+    case 'start_mac_cast':
+      sendToUI('mac-cast-command', { start: true });
+      break;
+    case 'stop_mac_cast':
+      sendToUI('mac-cast-command', { start: false });
+      break;
+  }
+}
+
 function startUdpDiscovery() {
   udpServer = dgram.createSocket({ type: 'udp4', reuseAddr: true });
   udpServer.on('message', (msg, rinfo) => {
@@ -73,8 +148,7 @@ function startBridgeServer() {
 
     ws.on('message', (raw, isBinary) => {
       if (isBinary) {
-        const b64 = raw.toString('base64');
-        sendToUI('screen-frame', `data:image/jpeg;base64,${b64}`);
+        sendToUI('screen-frame', `data:image/jpeg;base64,${raw.toString('base64')}`);
         return;
       }
 
@@ -103,6 +177,8 @@ function startBridgeServer() {
           sendToUI('file-status', { ok: true, output: `Saved on phone: ${msg.name}` });
         } else if (msg.type === 'cast_state') {
           sendToUI('cast-state', { casting: Boolean(msg.casting) });
+        } else if (msg.type === 'mac_control') {
+          handleMacControl(msg);
         }
       } catch (_) {}
     });
@@ -126,10 +202,10 @@ function startBridgeServer() {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 480,
-    height: 820,
+    width: 500,
+    height: 850,
     minWidth: 420,
-    minHeight: 700,
+    minHeight: 680,
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 18, y: 18 },
     transparent: process.platform === 'darwin',
@@ -154,13 +230,34 @@ ipcMain.handle('get-pairing-qr', async () => {
   return { ip, port: WS_PORT, host: os.hostname(), payload, dataUrl };
 });
 
-ipcMain.handle('send-control', (_, cmd) => {
-  return sendToPhone({ type: 'control', ...cmd });
+ipcMain.handle('get-screen-source', async () => {
+  const sources = await desktopCapturer.getSources({ types: ['screen'] });
+  return sources.length ? sources[0].id : null;
 });
+
+ipcMain.on('mac-screen-frame', (_, dataUrl) => {
+  if (phoneSocket && phoneSocket.readyState === WebSocket.OPEN && typeof dataUrl === 'string') {
+    const base64 = dataUrl.split(',')[1];
+    if (base64) {
+      phoneSocket.send(JSON.stringify({ type: 'mac_frame', data: base64 }));
+    }
+  }
+});
+
+ipcMain.handle('toggle-fullscreen', () => {
+  if (!win) return false;
+  const next = !win.isFullScreen();
+  win.setFullScreen(next);
+  return next;
+});
+
+ipcMain.handle('send-control', (_, cmd) => sendToPhone({ type: 'control', ...cmd }));
 
 ipcMain.handle('request-cast', (_, start) => {
   return sendToPhone({ type: start ? 'start_cast_request' : 'stop_cast_request' });
 });
+
+ipcMain.handle('set-audio-option', (_, opts) => sendToPhone({ type: 'audio_option', ...opts }));
 
 ipcMain.handle('send-file', async (_, filePath) => {
   let target = filePath;

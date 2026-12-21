@@ -1,6 +1,6 @@
 {
   "name": "mirrorlink-macos",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "Standalone Android-to-Mac mirroring & continuity app (no ADB or Wireless Debugging required)",
   "main": "main.js",
   "scripts": {

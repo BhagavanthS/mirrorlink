@@ -5,32 +5,32 @@
   <title>MirrorLink</title>
   <style>
     :root {
-      --bg: rgba(242, 244, 248, 0.54);
-      --glass: rgba(255, 255, 255, 0.54);
-      --glass-strong: rgba(255, 255, 255, 0.78);
-      --border: rgba(255, 255, 255, 0.8);
+      --bg: rgba(242, 244, 248, 0.52);
+      --glass: rgba(255, 255, 255, 0.56);
+      --glass-strong: rgba(255, 255, 255, 0.80);
+      --border: rgba(255, 255, 255, 0.82);
       --hairline: rgba(15, 23, 42, 0.08);
       --text: #141416;
-      --muted: rgba(20, 20, 22, 0.58);
+      --muted: rgba(20, 20, 22, 0.56);
       --accent: #0a84ff;
       --accent-soft: rgba(10, 132, 255, 0.14);
       --green: #30d158;
-      --shadow: 0 12px 34px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      --shadow: 0 12px 34px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.92);
       --pill-shadow: 0 4px 14px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92);
     }
 
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: rgba(18, 20, 26, 0.58);
-        --glass: rgba(34, 38, 48, 0.54);
-        --glass-strong: rgba(48, 52, 64, 0.72);
+        --bg: rgba(16, 18, 24, 0.58);
+        --glass: rgba(34, 38, 48, 0.56);
+        --glass-strong: rgba(48, 52, 64, 0.74);
         --border: rgba(255, 255, 255, 0.16);
         --hairline: rgba(255, 255, 255, 0.08);
         --text: #f5f5f7;
         --muted: rgba(245, 245, 247, 0.62);
         --accent-soft: rgba(10, 132, 255, 0.24);
-        --shadow: 0 16px 40px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.18);
-        --pill-shadow: 0 6px 18px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+        --shadow: 0 16px 40px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+        --pill-shadow: 0 6px 18px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.22);
       }
     }
 
@@ -38,7 +38,10 @@
 
     body {
       margin: 0;
-      min-height: 100vh;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif;
       color: var(--text);
       background:
@@ -51,17 +54,24 @@
 
     .titlebar {
       -webkit-app-region: drag;
-      height: 52px;
-      padding: 0 18px 0 84px;
+      height: 50px;
+      padding: 0 16px 0 84px;
       display: flex;
       align-items: center;
       justify-content: space-between;
+      flex-shrink: 0;
     }
     .title { font-size: 15px; font-weight: 600; letter-spacing: -0.015em; }
     .subtitle { font-size: 11px; color: var(--muted); }
 
-    .status-pill {
+    .header-actions {
       -webkit-app-region: no-drag;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .icon-pill, .status-pill {
       display: inline-flex;
       align-items: center;
       gap: 6px;
@@ -73,11 +83,20 @@
       box-shadow: var(--pill-shadow);
       font-size: 11px;
       font-weight: 500;
+      color: var(--text);
     }
+    .icon-pill { cursor: pointer; }
     .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
     .dot.on { background: var(--green); box-shadow: 0 0 8px rgba(48, 209, 88, 0.8); }
 
-    .container { padding: 4px 18px 18px; display: flex; flex-direction: column; gap: 12px; }
+    .container {
+      flex: 1;
+      min-height: 0;
+      padding: 4px 16px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
 
     .segmented {
       display: grid;
@@ -88,6 +107,7 @@
       border: 1px solid var(--border);
       backdrop-filter: blur(24px) saturate(180%);
       box-shadow: var(--pill-shadow);
+      flex-shrink: 0;
     }
     .seg-btn {
       border: none;
@@ -105,75 +125,65 @@
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.8);
     }
 
-    .panel { display: none; flex-direction: column; gap: 12px; }
+    .panel { display: none; flex: 1; min-height: 0; flex-direction: column; gap: 12px; overflow-y: auto; }
     .panel.active { display: flex; }
 
-    .glass-card {
-      background: var(--glass);
-      border: 1px solid var(--border);
-      border-radius: 22px;
-      padding: 15px;
-      backdrop-filter: blur(30px) saturate(190%);
-      box-shadow: var(--shadow);
-    }
-
-    .section-label {
-      font-size: 11px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--muted);
-      margin-bottom: 10px;
-    }
-
     .phone-stage {
+      flex: 1;
+      min-height: 0;
       display: flex;
       flex-direction: column;
       align-items: center;
+      justify-content: center;
       gap: 10px;
     }
 
     .phone-bezel {
-      width: 286px;
-      height: 556px;
+      position: relative;
+      height: calc(100% - 54px);
+      max-height: 100%;
+      aspect-ratio: 9 / 19.5;
       border-radius: 34px;
-      padding: 8px;
-      background: linear-gradient(145deg, rgba(255,255,255,0.45), rgba(0,0,0,0.22));
-      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255,255,255,0.5);
+      padding: 7px;
+      background: linear-gradient(145deg, rgba(255,255,255,0.48), rgba(0,0,0,0.28));
+      box-shadow: 0 20px 46px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255,255,255,0.55);
       display: flex;
       align-items: center;
       justify-content: center;
+      overflow: hidden;
     }
 
     #screenImg {
       width: 100%;
       height: 100%;
-      border-radius: 26px;
+      border-radius: 27px;
       object-fit: contain;
-      background: #0d0f14;
+      background: #0b0d12;
       cursor: pointer;
       display: none;
+      touch-action: none;
     }
 
     .screen-placeholder {
       width: 100%;
       height: 100%;
-      border-radius: 26px;
-      background: linear-gradient(160deg, #161922, #0d0f14);
-      color: rgba(255,255,255,0.72);
+      border-radius: 27px;
+      background: linear-gradient(160deg, #161922, #0b0d12);
+      color: rgba(255,255,255,0.78);
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       text-align: center;
-      padding: 24px;
-      gap: 8px;
+      padding: 20px;
+      gap: 10px;
       font-size: 13px;
     }
 
     .nav-bar {
       display: flex;
       gap: 8px;
+      flex-shrink: 0;
     }
 
     .btn-primary, .btn-secondary, .nav-btn {
@@ -187,7 +197,7 @@
     .btn-primary:active, .btn-secondary:active, .nav-btn:active { transform: scale(0.96); }
 
     .nav-btn {
-      padding: 8px 16px;
+      padding: 8px 14px;
       background: var(--glass-strong);
       color: var(--text);
       border: 1px solid var(--border);
@@ -209,10 +219,73 @@
       box-shadow: var(--pill-shadow);
     }
 
+    .glass-card {
+      background: var(--glass);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 15px;
+      backdrop-filter: blur(30px) saturate(190%);
+      box-shadow: var(--shadow);
+    }
+
+    .section-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .grouped {
+      border-radius: 16px;
+      overflow: hidden;
+      background: rgba(255, 255, 255, 0.22);
+      border: 1px solid var(--hairline);
+    }
+    @media (prefers-color-scheme: dark) {
+      .grouped { background: rgba(255, 255, 255, 0.04); }
+    }
+
+    .list-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 14px;
+      font-size: 13px;
+      border-bottom: 1px solid var(--hairline);
+    }
+    .list-row:last-child { border-bottom: none; }
+
+    .switch { position: relative; width: 40px; height: 24px; flex-shrink: 0; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: rgba(120, 120, 128, 0.32);
+      transition: 0.22s ease;
+      cursor: pointer;
+    }
+    .slider::before {
+      content: "";
+      position: absolute;
+      height: 18px;
+      width: 18px;
+      left: 3px;
+      top: 3px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+      transition: 0.22s ease;
+    }
+    .switch input:checked + .slider { background: var(--green); }
+    .switch input:checked + .slider::before { transform: translateX(16px); }
+
     .pair-layout { display: flex; align-items: center; gap: 16px; }
     .qr-frame {
-      width: 118px;
-      height: 118px;
+      width: 110px;
+      height: 110px;
       padding: 8px;
       border-radius: 16px;
       background: #fff;
@@ -235,7 +308,7 @@
       border-radius: 16px;
       border: 1.5px dashed rgba(10, 132, 255, 0.45);
       background: var(--accent-soft);
-      padding: 18px 14px;
+      padding: 16px 14px;
       text-align: center;
       cursor: pointer;
       font-size: 12px;
@@ -257,18 +330,21 @@
   <div class="titlebar">
     <div>
       <div class="title">MirrorLink</div>
-      <div class="subtitle" id="macMeta">Ready • No ADB required</div>
+      <div class="subtitle" id="macMeta">Ready • Pure Wi-Fi</div>
     </div>
-    <div class="status-pill">
-      <span class="dot" id="phoneDot"></span>
-      <span id="phoneLabel">Offline</span>
+    <div class="header-actions">
+      <button class="icon-pill" id="fsBtn" title="Toggle Full Screen (⌘F)">⤢ Full Screen</button>
+      <div class="status-pill">
+        <span class="dot" id="phoneDot"></span>
+        <span id="phoneLabel">Offline</span>
+      </div>
     </div>
   </div>
 
   <div class="container">
     <div class="segmented">
       <button class="seg-btn active" data-tab="mirror">Mirror</button>
-      <button class="seg-btn" data-tab="pair">Pair &amp; Send</button>
+      <button class="seg-btn" data-tab="ecosystem">Ecosystem</button>
       <button class="seg-btn" data-tab="activity">Activity</button>
     </div>
 
@@ -278,32 +354,59 @@
           <img id="screenImg" draggable="false" alt="Phone Screen">
           <div class="screen-placeholder" id="placeholder">
             <strong id="phTitle">Waiting for phone</strong>
-            <span id="phSub">Connect in MirrorLink on Android, then tap <strong>Start Mirroring</strong> on your phone.</span>
-            <button class="btn-primary" id="reqCastBtn" style="margin-top:8px;">Request Mirror</button>
+            <span>Connect in MirrorLink on Android and tap <strong>Start Mirroring</strong>.</span>
+            <button class="btn-primary" id="reqCastBtn">Request Mirror</button>
           </div>
         </div>
         <div class="nav-bar">
-          <button class="nav-btn" id="backBtn">◀ Back</button>
-          <button class="nav-btn" id="homeBtn">● Home</button>
-          <button class="nav-btn" id="recentsBtn">■ Recents</button>
+          <button class="nav-btn" id="backBtn">‹ Back</button>
+          <button class="nav-btn" id="homeBtn">○ Home</button>
+          <button class="nav-btn" id="recentsBtn">▢ Recents</button>
           <button class="nav-btn" id="stopCastBtn">Stop</button>
         </div>
       </div>
     </div>
 
-    <div class="panel" id="tab-pair">
+    <div class="panel" id="tab-ecosystem">
       <div class="glass-card">
-        <div class="section-label">Instant Wi-Fi Pairing</div>
+        <div class="section-label">Pairing &amp; Status</div>
         <div class="pair-layout">
           <div class="qr-frame"><img id="qrImg" alt="QR Code"></div>
           <div>
             <div style="font-size:15px;font-weight:600;" id="hostName">MacBook</div>
-            <div class="muted" style="margin-top:4px;line-height:1.4;">Scan this QR code in MirrorLink Android or tap <strong>Auto-Find Mac</strong>.</div>
+            <div class="muted" style="margin-top:4px;line-height:1.4;">Scan in MirrorLink Android or tap Auto-Find Mac.</div>
             <div class="chip-row">
               <span class="chip" id="ipChip">IP --</span>
               <span class="chip" id="batteryChip">Battery --</span>
               <span class="chip" id="ctrlChip">Control: Off</span>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="glass-card">
+        <div class="section-label">Mirror &amp; Audio Controls</div>
+        <div class="grouped">
+          <div class="list-row">
+            <div>
+              <div>Share Mac Screen to Phone</div>
+              <div class="muted">Stream your laptop display to Android</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="macCastChk"><span class="slider"></span></label>
+          </div>
+          <div class="list-row">
+            <div>
+              <div>Phone Audio on Mac</div>
+              <div class="muted">Forward media audio from phone</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="phoneAudioChk"><span class="slider"></span></label>
+          </div>
+          <div class="list-row">
+            <div>
+              <div>Mac Audio on Phone</div>
+              <div class="muted">Request Mac audio route on phone</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="macAudioChk"><span class="slider"></span></label>
           </div>
         </div>
       </div>
@@ -331,6 +434,9 @@
     </div>
   </div>
 
+  <video id="macVideo" autoplay muted playsinline style="display:none;"></video>
+  <canvas id="macCanvas" style="display:none;"></canvas>
+
   <script>
     document.querySelectorAll('.seg-btn').forEach((btn) => {
       btn.onclick = () => {
@@ -341,38 +447,70 @@
       };
     });
 
+    const toggleFs = () => window.mirrorLink.toggleFullscreen();
+    document.getElementById('fsBtn').onclick = toggleFs;
+    window.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        toggleFs();
+      } else if (document.getElementById('tab-mirror').classList.contains('active')) {
+        if (e.key === 'Escape') window.mirrorLink.sendControl({ action: 'back' });
+        else if (e.key === 'Enter') window.mirrorLink.sendControl({ action: 'key', key: 'enter' });
+        else if (e.key === 'Backspace') window.mirrorLink.sendControl({ action: 'key', key: 'backspace' });
+      }
+    });
+
     window.mirrorLink.getPairingQr().then((res) => {
       document.getElementById('qrImg').src = res.dataUrl;
       document.getElementById('ipChip').textContent = res.ip;
       document.getElementById('hostName').textContent = res.host || 'MacBook';
-      document.getElementById('macMeta').textContent = `${res.ip}:${res.port} • No ADB`;
+      document.getElementById('macMeta').textContent = `${res.ip}:${res.port} • Pure Wi-Fi`;
     });
 
     const screenImg = document.getElementById('screenImg');
     const placeholder = document.getElementById('placeholder');
 
+    function getExactImagePoint(e) {
+      const rect = screenImg.getBoundingClientRect();
+      const natW = screenImg.naturalWidth || rect.width;
+      const natH = screenImg.naturalHeight || rect.height;
+      const natRatio = natW / natH;
+      const boxRatio = rect.width / rect.height;
+
+      let drawW = rect.width;
+      let drawH = rect.height;
+      let offsetX = 0;
+      let offsetY = 0;
+
+      if (natRatio > boxRatio) {
+        drawH = rect.width / natRatio;
+        offsetY = (rect.height - drawH) / 2;
+      } else {
+        drawW = rect.height * natRatio;
+        offsetX = (rect.width - drawW) / 2;
+      }
+
+      const relX = (e.clientX - rect.left - offsetX) / drawW;
+      const relY = (e.clientY - rect.top - offsetY) / drawH;
+      if (relX < 0 || relX > 1 || relY < 0 || relY > 1) return null;
+      return { x: relX, y: relY };
+    }
+
     let downPos = null;
     let downTime = 0;
 
-    function normPoint(e) {
-      const rect = screenImg.getBoundingClientRect();
-      return {
-        x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
-        y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
-      };
-    }
-
     screenImg.addEventListener('pointerdown', (e) => {
-      downPos = normPoint(e);
+      downPos = getExactImagePoint(e);
       downTime = Date.now();
     });
 
     screenImg.addEventListener('pointerup', (e) => {
       if (!downPos) return;
-      const upPos = normPoint(e);
+      const upPos = getExactImagePoint(e);
+      if (!upPos) { downPos = null; return; }
       const dist = Math.hypot(upPos.x - downPos.x, upPos.y - downPos.y);
-      const duration = Math.max(60, Math.min(600, Date.now() - downTime));
-      if (dist < 0.025) {
+      const duration = Math.max(55, Math.min(600, Date.now() - downTime));
+      if (dist < 0.02) {
         window.mirrorLink.sendControl({ action: 'tap', x: upPos.x, y: upPos.y });
       } else {
         window.mirrorLink.sendControl({
@@ -387,11 +525,74 @@
       downPos = null;
     });
 
+    let lastWheelMs = 0;
+    screenImg.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const now = Date.now();
+      if (now - lastWheelMs < 130) return;
+      const p = getExactImagePoint(e);
+      if (!p) return;
+      lastWheelMs = now;
+      if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
+        const dir = e.deltaY > 0 ? -1 : 1;
+        const y2 = Math.max(0.08, Math.min(0.92, p.y + dir * 0.22));
+        window.mirrorLink.sendControl({ action: 'swipe', x1: p.x, y1: p.y, x2: p.x, y2, duration: 180 });
+      } else {
+        const dir = e.deltaX > 0 ? -1 : 1;
+        const x2 = Math.max(0.08, Math.min(0.92, p.x + dir * 0.25));
+        window.mirrorLink.sendControl({ action: 'swipe', x1: p.x, y1: p.y, x2, y2: p.y, duration: 180 });
+      }
+    }, { passive: false });
+
     document.getElementById('backBtn').onclick = () => window.mirrorLink.sendControl({ action: 'back' });
     document.getElementById('homeBtn').onclick = () => window.mirrorLink.sendControl({ action: 'home' });
     document.getElementById('recentsBtn').onclick = () => window.mirrorLink.sendControl({ action: 'recents' });
     document.getElementById('reqCastBtn').onclick = () => window.mirrorLink.requestCast(true);
     document.getElementById('stopCastBtn').onclick = () => window.mirrorLink.requestCast(false);
+
+    const macCastChk = document.getElementById('macCastChk');
+    let macStream = null;
+    let macFrameTimer = null;
+
+    async function setMacCast(enabled) {
+      macCastChk.checked = enabled;
+      if (macFrameTimer) { clearInterval(macFrameTimer); macFrameTimer = null; }
+      if (macStream) { macStream.getTracks().forEach((t) => t.stop()); macStream = null; }
+      if (!enabled) return;
+
+      const sourceId = await window.mirrorLink.getScreenSource();
+      if (!sourceId) return;
+      macStream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: sourceId } }
+      });
+      const video = document.getElementById('macVideo');
+      const canvas = document.getElementById('macCanvas');
+      video.srcObject = macStream;
+      await video.play();
+
+      macFrameTimer = setInterval(() => {
+        if (!video.videoWidth) return;
+        const w = 960;
+        const h = Math.round((video.videoHeight / video.videoWidth) * w);
+        canvas.width = w;
+        canvas.height = h;
+        canvas.getContext('2d').drawImage(video, 0, 0, w, h);
+        window.mirrorLink.sendMacFrame(canvas.toDataURL('image/jpeg', 0.52));
+      }, 110);
+    }
+
+    macCastChk.onchange = () => setMacCast(macCastChk.checked);
+    window.mirrorLink.onMacCastCommand((d) => setMacCast(Boolean(d.start)));
+
+    const sendAudioPrefs = () => {
+      window.mirrorLink.setAudioOption({
+        phoneAudioOnMac: document.getElementById('phoneAudioChk').checked,
+        macAudioOnPhone: document.getElementById('macAudioChk').checked
+      });
+    };
+    document.getElementById('phoneAudioChk').onchange = sendAudioPrefs;
+    document.getElementById('macAudioChk').onchange = sendAudioPrefs;
 
     const dropzone = document.getElementById('dropzone');
     const fileStatus = document.getElementById('fileStatus');

@@ -14,6 +14,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -29,6 +30,8 @@ import android.os.IBinder
 import android.os.Looper
 import android.provider.MediaStore
 import android.util.Base64
+import android.util.DisplayMetrics
+import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -66,17 +69,28 @@ class BridgeService : Service() {
 
         private var activeSocket: WebSocket? = null
         var onStatusChange: ((String) -> Unit)? = null
+        var onConnectedChange: ((Boolean) -> Unit)? = null
         var onCastRequested: (() -> Unit)? = null
+        var onMacFrame: ((Bitmap) -> Unit)? = null
 
         fun sendJson(obj: JSONObject) {
             try {
                 activeSocket?.send(obj.toString())
             } catch (_: Exception) {}
         }
+
+        fun sendMacControl(obj: JSONObject) {
+            obj.put("type", "mac_control")
+            sendJson(obj)
+        }
     }
 
     private fun updateStatus(msg: String) {
         mainHandler.post { onStatusChange?.invoke(msg) }
+    }
+
+    private fun updateConnected(connected: Boolean) {
+        mainHandler.post { onConnectedChange?.invoke(connected) }
     }
 
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
@@ -174,6 +188,7 @@ class BridgeService : Service() {
         val req = Request.Builder().url("ws://$currentIp:$currentPort").build()
         activeSocket = client.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                updateConnected(true)
                 updateStatus("Connected to Mac ($currentIp)")
                 sendJson(JSONObject().apply {
                     put("type", "hello")
@@ -202,12 +217,21 @@ class BridgeService : Service() {
                         "start_cast_request" -> mainHandler.post { onCastRequested?.invoke() }
                         "stop_cast_request" -> mainHandler.post { stopScreenCapture() }
                         "file" -> saveReceivedFile(obj.optString("name"), obj.optString("data"))
+                        "mac_frame" -> {
+                            val data = obj.optString("data")
+                            if (data.isNotEmpty()) {
+                                val bytes = Base64.decode(data, Base64.DEFAULT)
+                                val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                                if (bmp != null) mainHandler.post { onMacFrame?.invoke(bmp) }
+                            }
+                        }
                     }
                 } catch (_: Exception) {}
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 activeSocket = null
+                updateConnected(false)
                 if (!stopped) {
                     updateStatus("Disconnected — retrying...")
                     mainHandler.postDelayed({ connect() }, 3000)
@@ -216,6 +240,7 @@ class BridgeService : Service() {
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 activeSocket = null
+                updateConnected(false)
                 if (!stopped) {
                     updateStatus("Connection failed: ${t.message ?: "check Wi-Fi"}")
                     mainHandler.postDelayed({ connect() }, 4000)
@@ -266,6 +291,14 @@ class BridgeService : Service() {
         } catch (_: Exception) {}
     }
 
+    private fun getRealScreenMetrics(): DisplayMetrics {
+        val dm = DisplayMetrics()
+        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        @Suppress("DEPRECATION")
+        wm.defaultDisplay.getRealMetrics(dm)
+        return dm
+    }
+
     private fun startScreenCapture(resultCode: Int, data: Intent) {
         stopScreenCapture()
         val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -284,7 +317,7 @@ class BridgeService : Service() {
         projectionCallback = callback
         projection.registerCallback(callback, captureHandler)
 
-        val dm = resources.displayMetrics
+        val dm = getRealScreenMetrics()
         val targetW = 540
         val targetH = ((dm.heightPixels.toFloat() / dm.widthPixels.toFloat()) * targetW)
             .toInt()
@@ -347,9 +380,7 @@ class BridgeService : Service() {
     private fun stopScreenCapture() {
         try { virtualDisplay?.release() } catch (_: Exception) {}
         try { imageReader?.close() } catch (_: Exception) {}
-        try {
-            projectionCallback?.let { mediaProjection?.unregisterCallback(it) }
-        } catch (_: Exception) {}
+        try { projectionCallback?.let { mediaProjection?.unregisterCallback(it) } } catch (_: Exception) {}
         try { mediaProjection?.stop() } catch (_: Exception) {}
         try { captureThread?.quitSafely() } catch (_: Exception) {}
         virtualDisplay = null
@@ -385,6 +416,7 @@ class BridgeService : Service() {
         try { unregisterReceiver(batteryReceiver) } catch (_: Exception) {}
         activeSocket?.close(1000, "Stopped")
         activeSocket = null
+        updateConnected(false)
         updateStatus("Stopped")
         super.onDestroy()
     }
