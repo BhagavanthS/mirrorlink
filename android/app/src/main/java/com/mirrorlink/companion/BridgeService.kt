@@ -79,6 +79,9 @@ class BridgeService : Service() {
     @Volatile private var phoneAudioEnabled = true
     private var mutedByMirrorLink = false
     @Volatile private var wasCasting = false
+    private var savedSysBrightness = -1
+    private var savedSysBrightnessMode = -1
+    private var isDimmed = false
 
     companion object {
         const val ACTION_CONNECT = "connect"
@@ -286,9 +289,58 @@ class BridgeService : Service() {
         })
     }
 
+    private fun applySystemDim(dim: Boolean) {
+        try {
+            if (!Settings.System.canWrite(this)) {
+                updateStatus("Enable 'Modify system settings' for MirrorLink to dim screen")
+                return
+            }
+            if (dim) {
+                if (!isDimmed) {
+                    savedSysBrightness = Settings.System.getInt(
+                        contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128
+                    )
+                    savedSysBrightnessMode = Settings.System.getInt(
+                        contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE,
+                        Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                    )
+                    isDimmed = true
+                }
+                Settings.System.putInt(
+                    contentResolver,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                )
+                Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 1)
+                updateStatus("Phone dimmed (hardware brightness min)")
+            } else {
+                val target = if (savedSysBrightness in 1..255) savedSysBrightness else 128
+                Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, target)
+                if (savedSysBrightnessMode >= 0) {
+                    Settings.System.putInt(
+                        contentResolver,
+                        Settings.System.SCREEN_BRIGHTNESS_MODE,
+                        savedSysBrightnessMode
+                    )
+                }
+                isDimmed = false
+                updateStatus("Phone screen restored")
+            }
+        } catch (e: Exception) {
+            updateStatus("Brightness error: ${e.message}")
+        }
+    }
+
     private fun handleControl(obj: JSONObject) {
+        val action = obj.optString("action")
+        if (action == "screen_dim") {
+            val dim = obj.optBoolean("on", false)
+            applySystemDim(dim)
+            mainHandler.post { onScreenDimChanged?.invoke(dim) }
+            return
+        }
         val acc = MirrorAccessibilityService.instance ?: return
-        when (obj.optString("action")) {
+        when (action) {
             "tap" -> acc.performTap(obj.optDouble("x", 0.5).toFloat(), obj.optDouble("y", 0.5).toFloat())
             "swipe" -> acc.performSwipe(
                 obj.optDouble("x1", 0.5).toFloat(),
@@ -306,7 +358,6 @@ class BridgeService : Service() {
                 "enter" -> acc.pressEnter()
                 "escape" -> acc.pressBack()
             }
-            "screen_dim" -> mainHandler.post { onScreenDimChanged?.invoke(obj.optBoolean("on", false)) }
         }
     }
 

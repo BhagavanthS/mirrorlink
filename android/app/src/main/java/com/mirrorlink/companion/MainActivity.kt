@@ -577,6 +577,14 @@ class MainActivity : AppCompatActivity() {
     private fun setScreenDim(dim: Boolean) {
         val lp = window.attributes
         if (dim) {
+            if (!Settings.System.canWrite(this)) {
+                try {
+                    startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply {
+                        data = Uri.parse("package:$packageName")
+                    })
+                    statusText.text = "Allow 'Modify system settings' so Dim works over all apps"
+                } catch (_: Exception) {}
+            }
             if (screenOffOverlay.visibility != View.VISIBLE) {
                 savedBrightness = lp.screenBrightness
             }
@@ -585,10 +593,18 @@ class MainActivity : AppCompatActivity() {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             screenOffOverlay.visibility = View.VISIBLE
         } else {
-            lp.screenBrightness = savedBrightness
+            lp.screenBrightness = if (savedBrightness > 0f) savedBrightness else -1f
             window.attributes = lp
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             screenOffOverlay.visibility = View.GONE
+            if (Settings.System.canWrite(this)) {
+                try {
+                    val cur = Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
+                    if (cur <= 5) {
+                        Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
+                    }
+                } catch (_: Exception) {}
+            }
         }
     }
 
@@ -659,6 +675,10 @@ class MainActivity : AppCompatActivity() {
         var gestureFired = false
         var lastTapUpMs = 0L
         var tapHoldDragging = false
+        var remX = 0f
+        var remY = 0f
+        var sRemX = 0f
+        var sRemY = 0f
 
         view.setOnTouchListener { v, event ->
             val count = event.pointerCount
@@ -674,6 +694,10 @@ class MainActivity : AppCompatActivity() {
                     maxPointers = 1
                     totalMove = 0f
                     gestureFired = false
+                    remX = 0f
+                    remY = 0f
+                    sRemX = 0f
+                    sRemY = 0f
                     // KDE Connect-style double-tap & hold to drag windows / select text
                     if (!dragLocked && now - lastTapUpMs < 260L) {
                         tapHoldDragging = true
@@ -716,11 +740,15 @@ class MainActivity : AppCompatActivity() {
 
                     when (count) {
                         1 -> {
-                            // KDE Connect-style adaptive pointer acceleration
+                            // Steady medium pointer sensitivity with sub-pixel accumulator
                             val speed = kotlin.math.hypot(dx, dy)
-                            val accel = (1.15f + (speed * 0.085f)).coerceIn(1.15f, 3.6f)
-                            val mx = (dx * accel).toInt()
-                            val my = (dy * accel).toInt()
+                            val accel = (1.1f + (speed * 0.03f)).coerceIn(1.1f, 2.0f)
+                            remX += dx * accel
+                            remY += dy * accel
+                            val mx = remX.toInt()
+                            val my = remY.toInt()
+                            remX -= mx
+                            remY -= my
                             if (mx != 0 || my != 0) {
                                 BridgeService.sendMacControl(JSONObject().apply {
                                     put("action", "move")
@@ -730,9 +758,13 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                         2 -> {
-                            // Natural smooth MacBook two-finger scrolling
-                            val sx = (dx * 1.6f).toInt()
-                            val sy = (dy * 1.6f).toInt()
+                            // Balanced smooth MacBook two-finger scrolling
+                            sRemX += dx * 1.4f
+                            sRemY += dy * 1.4f
+                            val sx = sRemX.toInt()
+                            val sy = sRemY.toInt()
+                            sRemX -= sx
+                            sRemY -= sy
                             if (sx != 0 || sy != 0) {
                                 BridgeService.sendMacControl(JSONObject().apply {
                                     put("action", "scroll")
@@ -745,7 +777,7 @@ class MainActivity : AppCompatActivity() {
                             if (!gestureFired) {
                                 val tdx = cx - startX
                                 val tdy = cy - startY
-                                val thresh = 95f
+                                val thresh = 70f
                                 if (kotlin.math.abs(tdy) > thresh && kotlin.math.abs(tdy) > kotlin.math.abs(tdx)) {
                                     gestureFired = true
                                     v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
