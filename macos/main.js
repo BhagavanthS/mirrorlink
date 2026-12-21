@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Notification, clipboard, dialog, desktopCapturer } = require('electron');
+const { app, BrowserWindow, ipcMain, Notification, clipboard, dialog, desktopCapturer, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -9,6 +9,7 @@ const QRCode = require('qrcode');
 
 const WS_PORT = 8765;
 const UDP_PORT = 8766;
+const RECEIVED_DIR = path.join(os.homedir(), 'Downloads', 'MirrorLink');
 
 let win = null;
 let wss = null;
@@ -16,6 +17,26 @@ let udpServer = null;
 let phoneSocket = null;
 let lastClipboard = '';
 let clipboardTimer = null;
+
+function ensureReceivedDir() {
+  if (!fs.existsSync(RECEIVED_DIR)) {
+    fs.mkdirSync(RECEIVED_DIR, { recursive: true });
+  }
+  return RECEIVED_DIR;
+}
+
+function uniqueDestPath(dir, rawName) {
+  const safeName = path.basename(rawName || 'file').replace(/[\\/:*?"<>|]/g, '_');
+  const ext = path.extname(safeName);
+  const base = path.basename(safeName, ext);
+  let candidate = path.join(dir, safeName);
+  let counter = 1;
+  while (fs.existsSync(candidate)) {
+    candidate = path.join(dir, `${base} (${counter})${ext}`);
+    counter++;
+  }
+  return candidate;
+}
 
 function getLocalIp() {
   const nets = os.networkInterfaces();
@@ -175,6 +196,27 @@ function startBridgeServer() {
           sendToUI('phone-battery', msg);
         } else if (msg.type === 'file_ack') {
           sendToUI('file-status', { ok: true, output: `Saved on phone: ${msg.name}` });
+        } else if (msg.type === 'file_from_phone' && typeof msg.data === 'string') {
+          try {
+            const dir = ensureReceivedDir();
+            const destPath = uniqueDestPath(dir, msg.name || 'file');
+            const buffer = Buffer.from(msg.data, 'base64');
+            fs.writeFileSync(destPath, buffer);
+            const savedName = path.basename(destPath);
+            if (Notification.isSupported()) {
+              new Notification({ title: 'File Received', body: `Saved ${savedName} to Downloads/MirrorLink` }).show();
+            }
+            sendToPhone({ type: 'file_sent_ack', name: msg.name || savedName, savedName, ok: true });
+            sendToUI('phone-file-received', {
+              name: savedName,
+              size: buffer.length,
+              mime: msg.mime || '',
+              savedPath: destPath,
+              receivedAt: Date.now()
+            });
+          } catch (err) {
+            sendToPhone({ type: 'file_sent_ack', name: msg.name || 'file', ok: false, error: err.message });
+          }
         } else if (msg.type === 'cast_state') {
           sendToUI('cast-state', { casting: Boolean(msg.casting) });
         } else if (msg.type === 'mac_control') {
@@ -258,6 +300,20 @@ ipcMain.handle('request-cast', (_, start) => {
 });
 
 ipcMain.handle('set-audio-option', (_, opts) => sendToPhone({ type: 'audio_option', ...opts }));
+
+ipcMain.handle('open-file', (_, filePath) => {
+  if (filePath && fs.existsSync(filePath)) return shell.openPath(filePath);
+  return '';
+});
+
+ipcMain.handle('reveal-file', (_, filePath) => {
+  if (filePath && fs.existsSync(filePath)) shell.showItemInFolder(filePath);
+});
+
+ipcMain.handle('open-received-folder', () => {
+  const dir = ensureReceivedDir();
+  return shell.openPath(dir);
+});
 
 ipcMain.handle('send-file', async (_, filePath) => {
   let target = filePath;

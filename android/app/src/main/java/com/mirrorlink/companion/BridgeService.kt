@@ -72,11 +72,17 @@ class BridgeService : Service() {
         var onConnectedChange: ((Boolean) -> Unit)? = null
         var onCastRequested: (() -> Unit)? = null
         var onMacFrame: ((Bitmap) -> Unit)? = null
+        var onFileSentAck: ((String, Boolean, String?) -> Unit)? = null
 
-        fun sendJson(obj: JSONObject) {
-            try {
-                activeSocket?.send(obj.toString())
-            } catch (_: Exception) {}
+        fun isConnected(): Boolean = activeSocket != null
+
+        fun sendJson(obj: JSONObject): Boolean {
+            val ws = activeSocket ?: return false
+            return try {
+                ws.send(obj.toString())
+            } catch (_: Exception) {
+                false
+            }
         }
 
         fun sendMacControl(obj: JSONObject) {
@@ -217,6 +223,12 @@ class BridgeService : Service() {
                         "start_cast_request" -> mainHandler.post { onCastRequested?.invoke() }
                         "stop_cast_request" -> mainHandler.post { stopScreenCapture() }
                         "file" -> saveReceivedFile(obj.optString("name"), obj.optString("data"))
+                        "file_sent_ack" -> {
+                            val ackName = obj.optString("name")
+                            val ok = obj.optBoolean("ok", true)
+                            val err = if (ok) null else obj.optString("error", "Failed")
+                            mainHandler.post { onFileSentAck?.invoke(ackName, ok, err) }
+                        }
                         "mac_frame" -> {
                             val data = obj.optString("data")
                             if (data.isNotEmpty()) {
