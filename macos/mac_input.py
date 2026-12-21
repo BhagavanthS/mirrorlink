@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lightweight macOS mouse/scroll injector using stdlib ctypes + CoreGraphics (no Quartz pip package needed)."""
+"""Lightweight macOS mouse/scroll injector using stdlib ctypes + CoreGraphics (KDE Connect–grade drag, middle click, accel)."""
 import ctypes
 import ctypes.util
 import json
@@ -39,9 +39,16 @@ K_LEFT_UP = 2
 K_RIGHT_DOWN = 3
 K_RIGHT_UP = 4
 K_MOUSE_MOVED = 5
+K_LEFT_DRAGGED = 6
+K_OTHER_DOWN = 25
+K_OTHER_UP = 26
+
 K_BTN_LEFT = 0
 K_BTN_RIGHT = 1
+K_BTN_CENTER = 2
 K_SCROLL_UNIT_PIXEL = 0
+
+left_held = False
 
 
 def get_cursor():
@@ -54,16 +61,42 @@ def get_cursor():
 def move_rel(dx, dy):
     pos = get_cursor()
     target = CGPoint(max(0.0, pos.x + dx), max(0.0, pos.y + dy))
-    ev = cg.CGEventCreateMouseEvent(None, K_MOUSE_MOVED, target, K_BTN_LEFT)
+    ev_type = K_LEFT_DRAGGED if left_held else K_MOUSE_MOVED
+    ev = cg.CGEventCreateMouseEvent(None, ev_type, target, K_BTN_LEFT)
     cg.CGEventPost(K_HID_TAP, ev)
     cf.CFRelease(ev)
 
 
-def click(right=False):
+def left_down():
+    global left_held
+    if left_held:
+        return
     pos = get_cursor()
-    down_t = K_RIGHT_DOWN if right else K_LEFT_DOWN
-    up_t = K_RIGHT_UP if right else K_LEFT_UP
-    btn = K_BTN_RIGHT if right else K_BTN_LEFT
+    ev = cg.CGEventCreateMouseEvent(None, K_LEFT_DOWN, pos, K_BTN_LEFT)
+    cg.CGEventPost(K_HID_TAP, ev)
+    cf.CFRelease(ev)
+    left_held = True
+
+
+def left_up():
+    global left_held
+    if not left_held:
+        return
+    pos = get_cursor()
+    ev = cg.CGEventCreateMouseEvent(None, K_LEFT_UP, pos, K_BTN_LEFT)
+    cg.CGEventPost(K_HID_TAP, ev)
+    cf.CFRelease(ev)
+    left_held = False
+
+
+def click(button="left"):
+    pos = get_cursor()
+    if button == "right":
+        down_t, up_t, btn = K_RIGHT_DOWN, K_RIGHT_UP, K_BTN_RIGHT
+    elif button == "middle":
+        down_t, up_t, btn = K_OTHER_DOWN, K_OTHER_UP, K_BTN_CENTER
+    else:
+        down_t, up_t, btn = K_LEFT_DOWN, K_LEFT_UP, K_BTN_LEFT
     ev_d = cg.CGEventCreateMouseEvent(None, down_t, pos, btn)
     ev_u = cg.CGEventCreateMouseEvent(None, up_t, pos, btn)
     cg.CGEventPost(K_HID_TAP, ev_d)
@@ -88,8 +121,15 @@ def main():
             action = cmd.get("action")
             if action == "move":
                 move_rel(float(cmd.get("dx", 0)), float(cmd.get("dy", 0)))
+            elif action == "down":
+                left_down()
+            elif action == "up":
+                left_up()
             elif action == "click":
-                click(bool(cmd.get("right", False)))
+                btn = cmd.get("button")
+                if not btn:
+                    btn = "right" if cmd.get("right") else "left"
+                click(btn)
             elif action == "scroll":
                 scroll(int(cmd.get("dy", 0)), int(cmd.get("dx", 0)))
         except Exception as exc:

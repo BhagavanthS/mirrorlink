@@ -311,15 +311,39 @@
                         android:orientation="horizontal">
 
                         <Button
-                            android:id="@+id/rightClickBtn"
+                            android:id="@+id/dragLockBtn"
                             android:layout_width="0dp"
                             android:layout_height="38dp"
                             android:layout_weight="1"
                             android:background="@drawable/pill_secondary"
                             android:stateListAnimator="@null"
-                            android:text="Right Click"
+                            android:text="Drag: Off"
                             android:textAllCaps="false"
-                            android:textSize="12sp" />
+                            android:textSize="11sp" />
+
+                        <Button
+                            android:id="@+id/middleClickBtn"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/pill_secondary"
+                            android:stateListAnimator="@null"
+                            android:text="Middle"
+                            android:textAllCaps="false"
+                            android:textSize="11sp" />
+
+                        <Button
+                            android:id="@+id/rightClickBtn"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/pill_secondary"
+                            android:stateListAnimator="@null"
+                            android:text="Right"
+                            android:textAllCaps="false"
+                            android:textSize="11sp" />
 
                         <Button
                             android:id="@+id/scrollUpBtn"
@@ -1065,17 +1089,49 @@
                 android:textColor="#FFFFFF"
                 android:textSize="12sp" />
 
-            <Button
-                android:id="@+id/fsRightClickBtn"
+            <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/fsRightClickBtn"
+                    android:layout_width="0dp"
+                    android:layout_height="36dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/pill_secondary"
+                    android:stateListAnimator="@null"
+                    android:text="Right"
+                    android:textAllCaps="false"
+                    android:textColor="#141416"
+                    android:textSize="11sp" />
+
+                <Button
+                    android:id="@+id/fsMiddleClickBtn"
+                    android:layout_width="0dp"
+                    android:layout_height="36dp"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/pill_secondary"
+                    android:stateListAnimator="@null"
+                    android:text="Middle"
+                    android:textAllCaps="false"
+                    android:textColor="#141416"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/fsDragLockBtn"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
                 android:layout_marginTop="6dp"
                 android:background="@drawable/pill_secondary"
                 android:stateListAnimator="@null"
-                android:text="Right Click"
+                android:text="Drag Lock: Off"
                 android:textAllCaps="false"
-                android:textColor="#141416"
-                android:textSize="12sp" />
+                android:textColor="#0071E3"
+                android:textSize="11sp" />
 
             <Button
                 android:id="@+id/fsMissionBtn"

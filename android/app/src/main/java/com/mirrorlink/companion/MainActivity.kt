@@ -55,6 +55,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var bottomTabBar: View
     private lateinit var trackpadLandscapeOverlay: View
 
+    private var dragLocked = false
     private val transferStatusViews = mutableMapOf<String, TextView>()
     private val maxFileBytes = 25L * 1024L * 1024L
 
@@ -263,8 +264,33 @@ class MainActivity : AppCompatActivity() {
             BridgeService.sendMacControl(JSONObject().put("action", "lock"))
         }
 
+        val dragLockBtn = findViewById<Button>(R.id.dragLockBtn)
+        val fsDragLockBtn = findViewById<Button>(R.id.fsDragLockBtn)
+        fun syncDragLockUi() {
+            dragLockBtn.text = if (dragLocked) "Drag: On" else "Drag: Off"
+            dragLockBtn.setBackgroundResource(if (dragLocked) R.drawable.pill_primary else R.drawable.pill_secondary)
+            dragLockBtn.setTextColor(if (dragLocked) Color.WHITE else Color.parseColor("#141416"))
+            fsDragLockBtn.text = if (dragLocked) "Drag Lock: On" else "Drag Lock: Off"
+            fsDragLockBtn.setBackgroundResource(if (dragLocked) R.drawable.pill_primary else R.drawable.pill_secondary)
+            fsDragLockBtn.setTextColor(if (dragLocked) Color.WHITE else Color.parseColor("#0071E3"))
+        }
+        val toggleDragLock = {
+            dragLocked = !dragLocked
+            BridgeService.sendMacControl(JSONObject().put("action", if (dragLocked) "down" else "up"))
+            syncDragLockUi()
+        }
+        dragLockBtn.setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); toggleDragLock() }
+        fsDragLockBtn.setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); toggleDragLock() }
+        findViewById<Button>(R.id.middleClickBtn).setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            BridgeService.sendMacControl(JSONObject().put("action", "click").put("button", "middle"))
+        }
+        findViewById<Button>(R.id.fsMiddleClickBtn).setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            BridgeService.sendMacControl(JSONObject().put("action", "click").put("button", "middle"))
+        }
         findViewById<Button>(R.id.rightClickBtn).setOnClickListener {
-            BridgeService.sendMacControl(JSONObject().put("action", "click").put("right", true))
+            BridgeService.sendMacControl(JSONObject().put("action", "click").put("button", "right"))
         }
         findViewById<Button>(R.id.scrollUpBtn).setOnClickListener {
             BridgeService.sendMacControl(JSONObject().put("action", "scroll").put("dy", 80).put("dx", 0))
@@ -436,6 +462,8 @@ class MainActivity : AppCompatActivity() {
         var maxPointers = 0
         var totalMove = 0f
         var gestureFired = false
+        var lastTapUpMs = 0L
+        var tapHoldDragging = false
 
         view.setOnTouchListener { v, event ->
             val count = event.pointerCount
@@ -446,10 +474,17 @@ class MainActivity : AppCompatActivity() {
                     lastY = event.y
                     startX = event.x
                     startY = event.y
-                    downMs = System.currentTimeMillis()
+                    val now = System.currentTimeMillis()
+                    downMs = now
                     maxPointers = 1
                     totalMove = 0f
                     gestureFired = false
+                    // KDE Connect-style double-tap & hold to drag windows / select text
+                    if (!dragLocked && now - lastTapUpMs < 260L) {
+                        tapHoldDragging = true
+                        v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        BridgeService.sendMacControl(JSONObject().put("action", "down"))
+                    }
                     true
                 }
                 MotionEvent.ACTION_POINTER_DOWN -> {
@@ -486,8 +521,11 @@ class MainActivity : AppCompatActivity() {
 
                     when (count) {
                         1 -> {
-                            val mx = (dx * 1.85f).toInt()
-                            val my = (dy * 1.85f).toInt()
+                            // KDE Connect-style adaptive pointer acceleration
+                            val speed = kotlin.math.hypot(dx, dy)
+                            val accel = (1.15f + (speed * 0.085f)).coerceIn(1.15f, 3.6f)
+                            val mx = (dx * accel).toInt()
+                            val my = (dy * accel).toInt()
                             if (mx != 0 || my != 0) {
                                 BridgeService.sendMacControl(JSONObject().apply {
                                     put("action", "move")
@@ -531,13 +569,23 @@ class MainActivity : AppCompatActivity() {
                 }
                 MotionEvent.ACTION_UP -> {
                     v.parent?.requestDisallowInterceptTouchEvent(false)
-                    val dt = System.currentTimeMillis() - downMs
-                    if (totalMove < 18f && dt < 280L) {
+                    val now = System.currentTimeMillis()
+                    val dt = now - downMs
+                    if (tapHoldDragging) {
+                        BridgeService.sendMacControl(JSONObject().put("action", "up"))
+                        tapHoldDragging = false
+                        lastTapUpMs = 0L
+                        return@setOnTouchListener true
+                    }
+                    if (!gestureFired && totalMove < 18f && dt < 280L) {
                         v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        if (maxPointers == 1) {
-                            BridgeService.sendMacControl(JSONObject().put("action", "click"))
-                        } else if (maxPointers == 2) {
-                            BridgeService.sendMacControl(JSONObject().put("action", "click").put("right", true))
+                        when (maxPointers) {
+                            1 -> {
+                                BridgeService.sendMacControl(JSONObject().put("action", "click").put("button", "left"))
+                                lastTapUpMs = now
+                            }
+                            2 -> BridgeService.sendMacControl(JSONObject().put("action", "click").put("button", "right"))
+                            3 -> BridgeService.sendMacControl(JSONObject().put("action", "click").put("button", "middle"))
                         }
                     }
                     true

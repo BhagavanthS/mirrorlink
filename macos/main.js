@@ -140,8 +140,14 @@ function handleMacControl(msg) {
     case 'move':
       sendPointerCmd({ action: 'move', dx: Math.round(msg.dx || 0), dy: Math.round(msg.dy || 0) });
       break;
+    case 'down':
+      sendPointerCmd({ action: 'down' });
+      break;
+    case 'up':
+      sendPointerCmd({ action: 'up' });
+      break;
     case 'click':
-      sendPointerCmd({ action: 'click', right: Boolean(msg.right) });
+      sendPointerCmd({ action: 'click', button: msg.button || (msg.right ? 'right' : 'left') });
       break;
     case 'scroll':
       sendPointerCmd({ action: 'scroll', dy: Math.round(msg.dy || 0), dx: Math.round(msg.dx || 0) });
