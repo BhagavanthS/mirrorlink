@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Left half: Apple silhouette (frosted white) -->
+    <!-- Apple leaf curving subtly toward center -->
+    <path
+        android:fillColor="#F8FAFC"
+        android:pathData="M53.2,34.5 C53.2,29.8 49.4,26.2 44.8,26.6 C44.6,31.2 48.5,34.9 53.2,34.5 Z" />
+
+    <!-- Apple left body half, flat-joined cleanly at center seam x=53.2 -->
+    <path
+        android:fillColor="#F8FAFC"
+        android:pathData="M53.2,40.2 C48.8,40.2 46.2,37.8 42.1,37.8 C34.8,37.8 29.2,44.1 29.2,52.8 C29.2,63.9 36.2,76.8 43.2,76.8 C46.4,76.8 49.4,74.8 53.2,74.8 Z" />
+
+    <!-- Right half: Android mascot silhouette (Android green) -->
+    <!-- Antenna -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#3DDC84"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:pathData="M65.8,39.4 L71.2,30.2" />
+
+    <!-- Android right dome head, flat-joined cleanly at center seam x=54.8 -->
+    <path
+        android:fillColor="#3DDC84"
+        android:pathData="M54.8,38.0 C67.2,38.0 77.2,45.8 77.2,55.5 L54.8,55.5 Z" />
+
+    <!-- Android eye cutout -->
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M65.2,47.2 m-2.3,0 a2.3,2.3 0 1,0 4.6,0 a2.3,2.3 0 1,0 -4.6,0" />
+
+    <!-- Android right torso body half -->
+    <path
+        android:fillColor="#3DDC84"
+        android:pathData="M54.8,58.2 L74.2,58.2 L74.2,70.8 C74.2,74.1 71.5,76.8 68.2,76.8 L54.8,76.8 Z" />
+
+    <!-- Android right arm -->
+    <path
+        android:fillColor="#3DDC84"
+        android:pathData="M78.0,58.2 C79.9,58.2 81.4,59.7 81.4,61.6 L81.4,69.6 C81.4,71.5 79.9,73.0 78.0,73.0 C76.1,73.0 74.6,71.5 74.6,69.6 L74.6,61.6 C74.6,59.7 76.1,58.2 78.0,58.2 Z" />
+
+    <!-- Glowing center midsection bridge seam fusing Apple and Android -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="2.0"
+        android:strokeLineCap="round"
+        android:pathData="M54.0,27.0 L54.0,81.0" />
+
+    <!-- Subtle center node dot -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54.0,54.0 m-2.6,0 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0" />
+</vector>
