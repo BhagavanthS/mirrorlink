@@ -1,0 +1,7 @@
+macos/node_modules/
+macos/dist/
+node_modules/
+dist/
+android/.gradle/
+android/app/build/
+.DS_Store

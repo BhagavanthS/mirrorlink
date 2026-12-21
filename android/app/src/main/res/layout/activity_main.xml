@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/liquid_bg"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="MirrorLink"
+            android:textColor="#141416"
+            android:textSize="28sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            android:text="Pure Wi-Fi • No Wireless Debugging"
+            android:textColor="#66141416"
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/glass_card"
+            android:elevation="6dp"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:text="1. PAIR WITH MAC"
+                android:textColor="#77141416"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/discoverBtn"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:background="@drawable/pill_primary"
+                android:stateListAnimator="@null"
+                android:text="Auto-Find Mac (Wi-Fi)"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF" />
+
+            <Button
+                android:id="@+id/qrBtn"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/pill_secondary"
+                android:stateListAnimator="@null"
+                android:text="Scan QR Code"
+                android:textAllCaps="false"
+                android:textColor="#141416" />
+
+            <EditText
+                android:id="@+id/macIpInput"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/glass_input"
+                android:hint="Or enter Mac IP"
+                android:inputType="text"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:textColor="#141416"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/connectBtn"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/pill_secondary"
+                android:stateListAnimator="@null"
+                android:text="Connect"
+                android:textAllCaps="false"
+                android:textColor="#0071E3" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/glass_card"
+            android:elevation="6dp"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:text="2. SCREEN MIRRORING"
+                android:textColor="#77141416"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/startCastBtn"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:background="@drawable/pill_primary"
+                android:stateListAnimator="@null"
+                android:text="Start Mirroring"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF" />
+
+            <Button
+                android:id="@+id/stopCastBtn"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/pill_secondary"
+                android:stateListAnimator="@null"
+                android:text="Stop Mirroring"
+                android:textAllCaps="false"
+                android:textColor="#141416" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/glass_card"
+            android:elevation="6dp"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:text="3. CONTROL &amp; NOTIFICATIONS"
+                android:textColor="#77141416"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/accessBtn"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:background="@drawable/pill_secondary"
+                android:stateListAnimator="@null"
+                android:text="Enable Mac Mouse/Touch Control"
+                android:textAllCaps="false"
+                android:textColor="#0071E3" />
+
+            <Button
+                android:id="@+id/notifBtn"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/pill_secondary"
+                android:stateListAnimator="@null"
+                android:text="Enable Notification Access"
+                android:textAllCaps="false"
+                android:textColor="#0071E3" />
+
+            <TextView
+                android:id="@+id/statusText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="center"
+                android:text="Idle"
+                android:textColor="#88141416"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>MirrorLink</title>
+  <style>
+    :root {
+      --bg: rgba(242, 244, 248, 0.54);
+      --glass: rgba(255, 255, 255, 0.54);
+      --glass-strong: rgba(255, 255, 255, 0.78);
+      --border: rgba(255, 255, 255, 0.8);
+      --hairline: rgba(15, 23, 42, 0.08);
+      --text: #141416;
+      --muted: rgba(20, 20, 22, 0.58);
+      --accent: #0a84ff;
+      --accent-soft: rgba(10, 132, 255, 0.14);
+      --green: #30d158;
+      --shadow: 0 12px 34px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      --pill-shadow: 0 4px 14px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: rgba(18, 20, 26, 0.58);
+        --glass: rgba(34, 38, 48, 0.54);
+        --glass-strong: rgba(48, 52, 64, 0.72);
+        --border: rgba(255, 255, 255, 0.16);
+        --hairline: rgba(255, 255, 255, 0.08);
+        --text: #f5f5f7;
+        --muted: rgba(245, 245, 247, 0.62);
+        --accent-soft: rgba(10, 132, 255, 0.24);
+        --shadow: 0 16px 40px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+        --pill-shadow: 0 6px 18px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      }
+    }
+
+    * { box-sizing: border-box; -webkit-font-smoothing: antialiased; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 12% 8%, rgba(10, 132, 255, 0.22), transparent 46%),
+        radial-gradient(circle at 90% 14%, rgba(94, 92, 230, 0.18), transparent 44%),
+        radial-gradient(circle at 50% 96%, rgba(48, 209, 88, 0.14), transparent 50%),
+        var(--bg);
+      user-select: none;
+    }
+
+    .titlebar {
+      -webkit-app-region: drag;
+      height: 52px;
+      padding: 0 18px 0 84px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .title { font-size: 15px; font-weight: 600; letter-spacing: -0.015em; }
+    .subtitle { font-size: 11px; color: var(--muted); }
+
+    .status-pill {
+      -webkit-app-region: no-drag;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: var(--glass-strong);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(24px) saturate(180%);
+      box-shadow: var(--pill-shadow);
+      font-size: 11px;
+      font-weight: 500;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+    .dot.on { background: var(--green); box-shadow: 0 0 8px rgba(48, 209, 88, 0.8); }
+
+    .container { padding: 4px 18px 18px; display: flex; flex-direction: column; gap: 12px; }
+
+    .segmented {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding: 4px;
+      border-radius: 999px;
+      background: var(--glass);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(24px) saturate(180%);
+      box-shadow: var(--pill-shadow);
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 7px 0;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .seg-btn.active {
+      background: var(--glass-strong);
+      color: var(--text);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+    }
+
+    .panel { display: none; flex-direction: column; gap: 12px; }
+    .panel.active { display: flex; }
+
+    .glass-card {
+      background: var(--glass);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 15px;
+      backdrop-filter: blur(30px) saturate(190%);
+      box-shadow: var(--shadow);
+    }
+
+    .section-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .phone-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .phone-bezel {
+      width: 286px;
+      height: 556px;
+      border-radius: 34px;
+      padding: 8px;
+      background: linear-gradient(145deg, rgba(255,255,255,0.45), rgba(0,0,0,0.22));
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255,255,255,0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #screenImg {
+      width: 100%;
+      height: 100%;
+      border-radius: 26px;
+      object-fit: contain;
+      background: #0d0f14;
+      cursor: pointer;
+      display: none;
+    }
+
+    .screen-placeholder {
+      width: 100%;
+      height: 100%;
+      border-radius: 26px;
+      background: linear-gradient(160deg, #161922, #0d0f14);
+      color: rgba(255,255,255,0.72);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      gap: 8px;
+      font-size: 13px;
+    }
+
+    .nav-bar {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn-primary, .btn-secondary, .nav-btn {
+      border: none;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+    .btn-primary:active, .btn-secondary:active, .nav-btn:active { transform: scale(0.96); }
+
+    .nav-btn {
+      padding: 8px 16px;
+      background: var(--glass-strong);
+      color: var(--text);
+      border: 1px solid var(--border);
+      box-shadow: var(--pill-shadow);
+    }
+
+    .btn-primary {
+      padding: 10px 18px;
+      background: linear-gradient(180deg, #2d95ff 0%, #0071e3 100%);
+      color: #ffffff;
+      box-shadow: 0 6px 18px rgba(10, 132, 255, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    }
+
+    .btn-secondary {
+      padding: 10px 16px;
+      background: var(--glass-strong);
+      color: var(--text);
+      border: 1px solid var(--border);
+      box-shadow: var(--pill-shadow);
+    }
+
+    .pair-layout { display: flex; align-items: center; gap: 16px; }
+    .qr-frame {
+      width: 118px;
+      height: 118px;
+      padding: 8px;
+      border-radius: 16px;
+      background: #fff;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+      flex-shrink: 0;
+    }
+    .qr-frame img { width: 100%; height: 100%; display: block; border-radius: 8px; }
+
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .chip {
+      font-size: 11px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 500;
+    }
+
+    .dropzone {
+      border-radius: 16px;
+      border: 1.5px dashed rgba(10, 132, 255, 0.45);
+      background: var(--accent-soft);
+      padding: 18px 14px;
+      text-align: center;
+      cursor: pointer;
+      font-size: 12px;
+    }
+
+    .notif-list { display: flex; flex-direction: column; gap: 8px; max-height: 360px; overflow-y: auto; }
+    .notif-item {
+      padding: 11px 13px;
+      border-radius: 16px;
+      background: var(--glass-strong);
+      border: 1px solid var(--border);
+      font-size: 12px;
+    }
+    .notif-app { font-size: 11px; font-weight: 600; color: var(--accent); margin-bottom: 2px; }
+    .muted { font-size: 11px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="titlebar">
+    <div>
+      <div class="title">MirrorLink</div>
+      <div class="subtitle" id="macMeta">Ready • No ADB required</div>
+    </div>
+    <div class="status-pill">
+      <span class="dot" id="phoneDot"></span>
+      <span id="phoneLabel">Offline</span>
+    </div>
+  </div>
+
+  <div class="container">
+    <div class="segmented">
+      <button class="seg-btn active" data-tab="mirror">Mirror</button>
+      <button class="seg-btn" data-tab="pair">Pair &amp; Send</button>
+      <button class="seg-btn" data-tab="activity">Activity</button>
+    </div>
+
+    <div class="panel active" id="tab-mirror">
+      <div class="phone-stage">
+        <div class="phone-bezel">
+          <img id="screenImg" draggable="false" alt="Phone Screen">
+          <div class="screen-placeholder" id="placeholder">
+            <strong id="phTitle">Waiting for phone</strong>
+            <span id="phSub">Connect in MirrorLink on Android, then tap <strong>Start Mirroring</strong> on your phone.</span>
+            <button class="btn-primary" id="reqCastBtn" style="margin-top:8px;">Request Mirror</button>
+          </div>
+        </div>
+        <div class="nav-bar">
+          <button class="nav-btn" id="backBtn">◀ Back</button>
+          <button class="nav-btn" id="homeBtn">● Home</button>
+          <button class="nav-btn" id="recentsBtn">■ Recents</button>
+          <button class="nav-btn" id="stopCastBtn">Stop</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="tab-pair">
+      <div class="glass-card">
+        <div class="section-label">Instant Wi-Fi Pairing</div>
+        <div class="pair-layout">
+          <div class="qr-frame"><img id="qrImg" alt="QR Code"></div>
+          <div>
+            <div style="font-size:15px;font-weight:600;" id="hostName">MacBook</div>
+            <div class="muted" style="margin-top:4px;line-height:1.4;">Scan this QR code in MirrorLink Android or tap <strong>Auto-Find Mac</strong>.</div>
+            <div class="chip-row">
+              <span class="chip" id="ipChip">IP --</span>
+              <span class="chip" id="batteryChip">Battery --</span>
+              <span class="chip" id="ctrlChip">Control: Off</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="glass-card">
+        <div class="section-label">Send File to Phone</div>
+        <div class="dropzone" id="dropzone">
+          <strong>Drop a file here or click to send</strong>
+          <div class="muted" id="fileStatus" style="margin-top:4px;">Saves directly to Downloads/MirrorLink/</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="tab-activity">
+      <div class="glass-card">
+        <div class="section-label">Phone Notifications</div>
+        <div class="notif-list" id="notifs">
+          <div class="muted" style="text-align:center;padding:20px 0;">No notifications yet.</div>
+        </div>
+      </div>
+      <div class="glass-card">
+        <div class="section-label">Universal Clipboard</div>
+        <div class="muted" id="clipStatus">Waiting for clipboard sync...</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.querySelectorAll('.seg-btn').forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll('.seg-btn').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
+      };
+    });
+
+    window.mirrorLink.getPairingQr().then((res) => {
+      document.getElementById('qrImg').src = res.dataUrl;
+      document.getElementById('ipChip').textContent = res.ip;
+      document.getElementById('hostName').textContent = res.host || 'MacBook';
+      document.getElementById('macMeta').textContent = `${res.ip}:${res.port} • No ADB`;
+    });
+
+    const screenImg = document.getElementById('screenImg');
+    const placeholder = document.getElementById('placeholder');
+
+    let downPos = null;
+    let downTime = 0;
+
+    function normPoint(e) {
+      const rect = screenImg.getBoundingClientRect();
+      return {
+        x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
+        y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
+      };
+    }
+
+    screenImg.addEventListener('pointerdown', (e) => {
+      downPos = normPoint(e);
+      downTime = Date.now();
+    });
+
+    screenImg.addEventListener('pointerup', (e) => {
+      if (!downPos) return;
+      const upPos = normPoint(e);
+      const dist = Math.hypot(upPos.x - downPos.x, upPos.y - downPos.y);
+      const duration = Math.max(60, Math.min(600, Date.now() - downTime));
+      if (dist < 0.025) {
+        window.mirrorLink.sendControl({ action: 'tap', x: upPos.x, y: upPos.y });
+      } else {
+        window.mirrorLink.sendControl({
+          action: 'swipe',
+          x1: downPos.x,
+          y1: downPos.y,
+          x2: upPos.x,
+          y2: upPos.y,
+          duration
+        });
+      }
+      downPos = null;
+    });
+
+    document.getElementById('backBtn').onclick = () => window.mirrorLink.sendControl({ action: 'back' });
+    document.getElementById('homeBtn').onclick = () => window.mirrorLink.sendControl({ action: 'home' });
+    document.getElementById('recentsBtn').onclick = () => window.mirrorLink.sendControl({ action: 'recents' });
+    document.getElementById('reqCastBtn').onclick = () => window.mirrorLink.requestCast(true);
+    document.getElementById('stopCastBtn').onclick = () => window.mirrorLink.requestCast(false);
+
+    const dropzone = document.getElementById('dropzone');
+    const fileStatus = document.getElementById('fileStatus');
+    dropzone.onclick = async () => {
+      const res = await window.mirrorLink.sendFile();
+      fileStatus.textContent = res.output;
+    };
+    dropzone.ondragover = (e) => e.preventDefault();
+    dropzone.ondrop = async (e) => {
+      e.preventDefault();
+      if (e.dataTransfer.files.length) {
+        const res = await window.mirrorLink.sendFile(e.dataTransfer.files[0].path);
+        fileStatus.textContent = res.output;
+      }
+    };
+
+    window.mirrorLink.onPhoneStatus((d) => {
+      document.getElementById('phoneDot').classList.toggle('on', d.connected);
+      document.getElementById('phoneLabel').textContent = d.connected ? 'Connected' : 'Offline';
+      if (!d.connected) {
+        screenImg.style.display = 'none';
+        placeholder.style.display = 'flex';
+      }
+    });
+
+    window.mirrorLink.onPhoneInfo((d) => {
+      document.getElementById('phTitle').textContent = d.model || 'Android Phone';
+      document.getElementById('ctrlChip').textContent = `Control: ${d.controlEnabled ? 'On' : 'Off'}`;
+    });
+
+    window.mirrorLink.onScreenFrame((dataUrl) => {
+      screenImg.src = dataUrl;
+      screenImg.style.display = 'block';
+      placeholder.style.display = 'none';
+    });
+
+    window.mirrorLink.onCastState((d) => {
+      if (!d.casting) {
+        screenImg.style.display = 'none';
+        placeholder.style.display = 'flex';
+      }
+    });
+
+    window.mirrorLink.onBattery((d) => {
+      document.getElementById('batteryChip').textContent = `${d.level}%${d.charging ? ' ⚡' : ''}`;
+    });
+
+    window.mirrorLink.onClipboard((d) => {
+      document.getElementById('clipStatus').textContent = `Synced: "${d.text.slice(0, 80)}"`;
+    });
+
+    window.mirrorLink.onFileStatus((d) => {
+      fileStatus.textContent = d.output;
+    });
+
+    window.mirrorLink.onNotification((d) => {
+      const list = document.getElementById('notifs');
+      if (list.querySelector('.muted')) list.innerHTML = '';
+      const item = document.createElement('div');
+      item.className = 'notif-item';
+      item.innerHTML = `<div class="notif-app">${d.app || 'App'}</div><strong>${d.title || ''}</strong><div>${d.text || ''}</div>`;
+      list.prepend(item);
+    });
+  </script>
+</body>
+</html>

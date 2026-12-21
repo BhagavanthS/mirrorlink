@@ -1,0 +1,356 @@
+package com.mirrorlink.companion
+
+import android.app.Activity
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.ImageReader
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.BatteryManager
+import android.os.Build
+import android.os.Environment
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
+import android.os.Looper
+import android.provider.MediaStore
+import android.util.Base64
+import androidx.core.app.NotificationCompat
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString.Companion.toByteString
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
+
+class BridgeService : Service() {
+
+    private val client = OkHttpClient()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var lastClipboard = ""
+    private var currentIp = ""
+    private var currentPort = 8765
+    private var stopped = false
+    private lateinit var clipboardManager: ClipboardManager
+
+    private var mediaProjection: MediaProjection? = null
+    private var virtualDisplay: VirtualDisplay? = null
+    private var imageReader: ImageReader? = null
+    private var captureThread: HandlerThread? = null
+    private var captureHandler: Handler? = null
+    private var lastFrameMs = 0L
+
+    companion object {
+        const val ACTION_CONNECT = "connect"
+        const val ACTION_START_CAST = "start_cast"
+        const val ACTION_STOP_CAST = "stop_cast"
+
+        private var activeSocket: WebSocket? = null
+        var onStatusChange: ((String) -> Unit)? = null
+        var onCastRequested: (() -> Unit)? = null
+
+        fun sendJson(obj: JSONObject) {
+            try {
+                activeSocket?.send(obj.toString())
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun updateStatus(msg: String) {
+        mainHandler.post { onStatusChange?.invoke(msg) }
+    }
+
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
+        try {
+            val text = clipboardManager.primaryClip?.getItemAt(0)?.text?.toString()
+                ?: return@OnPrimaryClipChangedListener
+            if (text.isNotEmpty() && text != lastClipboard) {
+                lastClipboard = text
+                sendJson(JSONObject().apply {
+                    put("type", "clipboard")
+                    put("text", text)
+                })
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun sendBatteryNow() {
+        val intent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+        if (level >= 0 && scale > 0) {
+            sendJson(JSONObject().apply {
+                put("type", "battery")
+                put("level", (level * 100) / scale)
+                put("charging", charging)
+            })
+        }
+    }
+
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) = sendBatteryNow()
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        clipboardManager = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        clipboardManager.addPrimaryClipChangedListener(clipListener)
+        registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        createNotificationChannel()
+        startForegroundCompat("MirrorLink ready", false)
+    }
+
+    private fun startForegroundCompat(text: String, forMediaProjection: Boolean) {
+        val notif = buildNotification(text)
+        if (Build.VERSION.SDK_INT >= 29 && forMediaProjection) {
+            startForeground(1, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        } else if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(1, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            startForeground(1, notif)
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        stopped = false
+        when (intent?.action) {
+            ACTION_START_CAST -> {
+                val resultCode = intent.getIntExtra("result_code", Activity.RESULT_CANCELED)
+                val data = intent.getParcelableExtra<Intent>("result_data")
+                if (resultCode == Activity.RESULT_OK && data != null) {
+                    startForegroundCompat("Mirroring screen to Mac", true)
+                    startScreenCapture(resultCode, data)
+                }
+            }
+            ACTION_STOP_CAST -> stopScreenCapture()
+            else -> {
+                val ip = intent?.getStringExtra("mac_ip")
+                if (!ip.isNullOrEmpty()) {
+                    currentIp = ip
+                    currentPort = intent.getIntExtra("mac_port", 8765)
+                    connect()
+                }
+            }
+        }
+        return START_STICKY
+    }
+
+    private fun connect() {
+        if (stopped || currentIp.isEmpty()) return
+        activeSocket?.close(1000, "Reconnect")
+        updateStatus("Connecting to $currentIp:$currentPort...")
+        val req = Request.Builder().url("ws://$currentIp:$currentPort").build()
+        activeSocket = client.newWebSocket(req, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                updateStatus("Connected to Mac ($currentIp)")
+                sendJson(JSONObject().apply {
+                    put("type", "hello")
+                    put("model", "${Build.MANUFACTURER} ${Build.MODEL}")
+                    put("controlEnabled", MirrorAccessibilityService.instance != null)
+                })
+                sendBatteryNow()
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                try {
+                    val obj = JSONObject(text)
+                    when (obj.optString("type")) {
+                        "clipboard" -> {
+                            val content = obj.optString("text")
+                            if (content.isNotEmpty() && content != lastClipboard) {
+                                lastClipboard = content
+                                mainHandler.post {
+                                    try {
+                                        clipboardManager.setPrimaryClip(ClipData.newPlainText("MirrorLink", content))
+                                    } catch (_: Exception) {}
+                                }
+                            }
+                        }
+                        "control" -> handleControl(obj)
+                        "start_cast_request" -> mainHandler.post { onCastRequested?.invoke() }
+                        "stop_cast_request" -> mainHandler.post { stopScreenCapture() }
+                        "file" -> saveReceivedFile(obj.optString("name"), obj.optString("data"))
+                    }
+                } catch (_: Exception) {}
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                activeSocket = null
+                if (!stopped) {
+                    updateStatus("Disconnected — retrying...")
+                    mainHandler.postDelayed({ connect() }, 3000)
+                }
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                activeSocket = null
+                if (!stopped) {
+                    updateStatus("Connection failed: ${t.message ?: "check Wi-Fi"}")
+                    mainHandler.postDelayed({ connect() }, 4000)
+                }
+            }
+        })
+    }
+
+    private fun handleControl(obj: JSONObject) {
+        val acc = MirrorAccessibilityService.instance ?: return
+        when (obj.optString("action")) {
+            "tap" -> acc.performTap(obj.optDouble("x", 0.5).toFloat(), obj.optDouble("y", 0.5).toFloat())
+            "swipe" -> acc.performSwipe(
+                obj.optDouble("x1", 0.5).toFloat(),
+                obj.optDouble("y1", 0.5).toFloat(),
+                obj.optDouble("x2", 0.5).toFloat(),
+                obj.optDouble("y2", 0.5).toFloat(),
+                obj.optLong("duration", 220L)
+            )
+            "back" -> acc.pressBack()
+            "home" -> acc.pressHome()
+            "recents" -> acc.pressRecents()
+        }
+    }
+
+    private fun saveReceivedFile(name: String, base64Data: String) {
+        if (name.isEmpty() || base64Data.isEmpty()) return
+        try {
+            val bytes = Base64.decode(base64Data, Base64.DEFAULT)
+            if (Build.VERSION.SDK_INT >= 29) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, name)
+                    put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/MirrorLink")
+                }
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                if (uri != null) {
+                    contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                }
+            } else {
+                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "MirrorLink")
+                dir.mkdirs()
+                FileOutputStream(File(dir, name)).use { it.write(bytes) }
+            }
+            sendJson(JSONObject().apply {
+                put("type", "file_ack")
+                put("name", name)
+            })
+        } catch (_: Exception) {}
+    }
+
+    private fun startScreenCapture(resultCode: Int, data: Intent) {
+        stopScreenCapture()
+        val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        val projection = mpm.getMediaProjection(resultCode, data) ?: return
+        mediaProjection = projection
+
+        val dm = resources.displayMetrics
+        val targetW = 540
+        val targetH = ((dm.heightPixels.toFloat() / dm.widthPixels.toFloat()) * targetW).toInt().coerceAtLeast(640)
+
+        captureThread = HandlerThread("MirrorCapture").apply { start() }
+        captureHandler = Handler(captureThread!!.looper)
+
+        imageReader = ImageReader.newInstance(targetW, targetH, PixelFormat.RGBA_8888, 2)
+        imageReader?.setOnImageAvailableListener({ reader ->
+            val now = System.currentTimeMillis()
+            val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
+            try {
+                if (now - lastFrameMs < 55 || activeSocket == null) return@setOnImageAvailableListener
+                lastFrameMs = now
+                val plane = image.planes[0]
+                val buffer = plane.buffer
+                val pixelStride = plane.pixelStride
+                val rowStride = plane.rowStride
+                val rowPadding = rowStride - pixelStride * targetW
+
+                val bitmap = Bitmap.createBitmap(targetW + rowPadding / pixelStride, targetH, Bitmap.Config.ARGB_8888)
+                bitmap.copyPixelsFromBuffer(buffer)
+                val cropped = Bitmap.createBitmap(bitmap, 0, 0, targetW, targetH)
+                val out = ByteArrayOutputStream()
+                cropped.compress(Bitmap.CompressFormat.JPEG, 58, out)
+                activeSocket?.send(out.toByteArray().toByteString())
+                cropped.recycle()
+                bitmap.recycle()
+            } catch (_: Exception) {
+            } finally {
+                image.close()
+            }
+        }, captureHandler)
+
+        virtualDisplay = projection.createVirtualDisplay(
+            "MirrorLink",
+            targetW,
+            targetH,
+            dm.densityDpi,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+            imageReader?.surface,
+            null,
+            captureHandler
+        )
+        sendJson(JSONObject().apply {
+            put("type", "cast_state")
+            put("casting", true)
+        })
+        updateStatus("Mirroring live to Mac")
+    }
+
+    private fun stopScreenCapture() {
+        try { virtualDisplay?.release() } catch (_: Exception) {}
+        try { imageReader?.close() } catch (_: Exception) {}
+        try { mediaProjection?.stop() } catch (_: Exception) {}
+        try { captureThread?.quitSafely() } catch (_: Exception) {}
+        virtualDisplay = null
+        imageReader = null
+        mediaProjection = null
+        captureThread = null
+        captureHandler = null
+        sendJson(JSONObject().apply {
+            put("type", "cast_state")
+            put("casting", false)
+        })
+    }
+
+    private fun createNotificationChannel() {
+        val ch = NotificationChannel("mirrorlink", "MirrorLink", NotificationManager.IMPORTANCE_LOW)
+        getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+    }
+
+    private fun buildNotification(text: String): Notification {
+        return NotificationCompat.Builder(this, "mirrorlink")
+            .setContentTitle("MirrorLink")
+            .setContentText(text)
+            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+            .build()
+    }
+
+    override fun onDestroy() {
+        stopped = true
+        stopScreenCapture()
+        mainHandler.removeCallbacksAndMessages(null)
+        clipboardManager.removePrimaryClipChangedListener(clipListener)
+        try { unregisterReceiver(batteryReceiver) } catch (_: Exception) {}
+        activeSocket?.close(1000, "Stopped")
+        activeSocket = null
+        updateStatus("Stopped")
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+}
