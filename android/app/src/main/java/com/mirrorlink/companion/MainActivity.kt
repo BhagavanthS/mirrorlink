@@ -128,10 +128,11 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.discoverBtn).setOnClickListener { discoverMac() }
         findViewById<Button>(R.id.qrBtn).setOnClickListener {
             qrLauncher.launch(ScanOptions().apply {
+                setCaptureActivity(PortraitCaptureActivity::class.java)
                 setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                 setPrompt("Scan the QR code in MirrorLink on your Mac")
                 setBeepEnabled(false)
-                setOrientationLocked(false)
+                setOrientationLocked(true)
             })
         }
         findViewById<Button>(R.id.connectBtn).setOnClickListener {

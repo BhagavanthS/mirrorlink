@@ -373,9 +373,74 @@
     }
     .notif-app { font-size: 11px; font-weight: 600; color: var(--accent); margin-bottom: 2px; }
     .muted { font-size: 11px; color: var(--muted); }
+
+    /* Mirror-only full screen presentation mode */
+    body.mirror-fs .titlebar,
+    body.mirror-fs .segmented,
+    body.mirror-fs .nav-bar {
+      display: none !important;
+    }
+    body.mirror-fs .container {
+      padding: 12px !important;
+    }
+    body.mirror-fs .panel {
+      display: none !important;
+    }
+    body.mirror-fs #tab-mirror {
+      display: flex !important;
+      overflow: hidden;
+    }
+    body.mirror-fs .phone-bezel {
+      height: 100% !important;
+      max-height: calc(100vh - 24px) !important;
+    }
+    .fs-nav-cluster {
+      display: none;
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      z-index: 999;
+      align-items: center;
+      gap: 6px;
+      padding: 6px;
+      border-radius: 999px;
+      background: var(--glass-strong);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(28px) saturate(190%);
+      box-shadow: var(--pill-shadow);
+    }
+    body.mirror-fs .fs-nav-cluster {
+      display: flex;
+    }
+    .fs-nav-cluster button {
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .fs-nav-cluster button:hover {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .fs-nav-cluster .fs-exit {
+      background: rgba(255, 69, 58, 0.16);
+      color: #ff453a;
+    }
+
   </style>
 </head>
 <body>
+  <div class="fs-nav-cluster" id="fsNavCluster">
+    <button id="fsBackBtn" title="Back">‹ Back</button>
+    <button id="fsHomeBtn" title="Home">○ Home</button>
+    <button id="fsRecentsBtn" title="Recents">▢ Recents</button>
+    <button id="fsExitBtn" class="fs-exit" title="Exit Full Screen (⌘F)">✕ Exit</button>
+  </div>
+
   <div class="titlebar">
     <div>
       <div class="title">MirrorLink</div>
@@ -530,16 +595,48 @@
       };
     });
 
-    const toggleFs = () => window.mirrorLink.toggleFullscreen();
+    const toggleFs = async () => {
+      const entering = !document.body.classList.contains('mirror-fs');
+      if (entering) {
+        document.querySelectorAll('.seg-btn').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'));
+        document.querySelector('.seg-btn[data-tab="mirror"]').classList.add('active');
+        document.getElementById('tab-mirror').classList.add('active');
+      }
+      document.body.classList.toggle('mirror-fs', entering);
+    };
     document.getElementById('fsBtn').onclick = toggleFs;
+    document.getElementById('fsExitBtn').onclick = toggleFs;
+    document.getElementById('fsBackBtn').onclick = () => window.mirrorLink.sendControl({ action: 'back' });
+    document.getElementById('fsHomeBtn').onclick = () => window.mirrorLink.sendControl({ action: 'home' });
+    document.getElementById('fsRecentsBtn').onclick = () => window.mirrorLink.sendControl({ action: 'recents' });
+
     window.addEventListener('keydown', (e) => {
+      const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
         e.preventDefault();
         toggleFs();
-      } else if (document.getElementById('tab-mirror').classList.contains('active')) {
-        if (e.key === 'Escape') window.mirrorLink.sendControl({ action: 'back' });
-        else if (e.key === 'Enter') window.mirrorLink.sendControl({ action: 'key', key: 'enter' });
-        else if (e.key === 'Backspace') window.mirrorLink.sendControl({ action: 'key', key: 'backspace' });
+        return;
+      }
+      if (!document.getElementById('tab-mirror').classList.contains('active')) return;
+
+      if (e.key === 'Escape') {
+        if (document.body.classList.contains('mirror-fs')) toggleFs();
+        else window.mirrorLink.sendControl({ action: 'back' });
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        window.mirrorLink.sendControl({ action: 'key', key: 'enter' });
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        window.mirrorLink.sendControl({ action: 'key', key: 'backspace' });
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        window.mirrorLink.sendControl({ action: 'text', text: ' ' });
+      } else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        window.mirrorLink.sendControl({ action: 'text', text: e.key });
       }
     });
 

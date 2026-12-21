@@ -1,15 +1,16 @@
-const { app, BrowserWindow, ipcMain, Notification, clipboard, dialog, desktopCapturer, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, Notification, clipboard, dialog, desktopCapturer, shell, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const dgram = require('dgram');
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const WebSocket = require('ws');
 const QRCode = require('qrcode');
 
 const WS_PORT = 8765;
 const UDP_PORT = 8766;
 const RECEIVED_DIR = path.join(os.homedir(), 'Downloads', 'MirrorLink');
+const ICON_PATH = path.join(__dirname, 'icon.png');
 
 let win = null;
 let wss = null;
@@ -17,6 +18,7 @@ let udpServer = null;
 let phoneSocket = null;
 let lastClipboard = '';
 let clipboardTimer = null;
+let inputHelper = null;
 
 function ensureReceivedDir() {
   if (!fs.existsSync(RECEIVED_DIR)) {
@@ -36,6 +38,32 @@ function uniqueDestPath(dir, rawName) {
     counter++;
   }
   return candidate;
+}
+
+function startInputHelper() {
+  const scriptPath = path.join(__dirname, 'mac_input.py');
+  try {
+    inputHelper = spawn('/usr/bin/python3', [scriptPath], {
+      stdio: ['pipe', 'ignore', 'pipe']
+    });
+    inputHelper.stderr.on('data', (chunk) => {
+      console.error('[mac_input]', chunk.toString().trim());
+    });
+    inputHelper.on('exit', () => {
+      inputHelper = null;
+    });
+  } catch (err) {
+    console.error('[mac_input spawn failed]', err.message);
+  }
+}
+
+function sendPointerCmd(cmd) {
+  if (!inputHelper || !inputHelper.stdin || inputHelper.stdin.destroyed) {
+    startInputHelper();
+  }
+  if (inputHelper && inputHelper.stdin && !inputHelper.stdin.destroyed) {
+    inputHelper.stdin.write(JSON.stringify(cmd) + '\n');
+  }
 }
 
 function getLocalIp() {
@@ -70,7 +98,11 @@ function sendToPhone(obj) {
 }
 
 function runOsascript(script) {
-  execFile('/usr/bin/osascript', ['-e', script], () => {});
+  execFile('/usr/bin/osascript', ['-e', script], (err, _, stderr) => {
+    if (err) {
+      console.error('[osascript]', stderr || err.message);
+    }
+  });
 }
 
 function handleMacControl(msg) {
@@ -105,35 +137,15 @@ function handleMacControl(msg) {
         runOsascript(`tell application "System Events" to keystroke "${escaped}"`);
       }
       break;
-    case 'move': {
-      const dx = Math.round(msg.dx || 0);
-      const dy = Math.round(msg.dy || 0);
-      if (dx !== 0 || dy !== 0) {
-        execFile('/usr/bin/python3', [
-          '-c',
-          `import Quartz; p=Quartz.CGEventGetLocation(Quartz.CGEventCreate(None)); e=Quartz.CGEventCreateMouseEvent(None, Quartz.kCGEventMouseMoved, (p.x+${dx}, p.y+${dy}), 0); Quartz.CGEventPost(Quartz.kCGHIDEventTap, e)`
-        ], () => {});
-      }
+    case 'move':
+      sendPointerCmd({ action: 'move', dx: Math.round(msg.dx || 0), dy: Math.round(msg.dy || 0) });
       break;
-    }
-    case 'click': {
-      const btn = msg.right ? 'kCGMouseButtonRight' : 'kCGMouseButtonLeft';
-      const down = msg.right ? 'kCGEventRightMouseDown' : 'kCGEventLeftMouseDown';
-      const up = msg.right ? 'kCGEventRightMouseUp' : 'kCGEventLeftMouseUp';
-      execFile('/usr/bin/python3', [
-        '-c',
-        `import Quartz; p=Quartz.CGEventGetLocation(Quartz.CGEventCreate(None)); Quartz.CGEventPost(Quartz.kCGHIDEventTap, Quartz.CGEventCreateMouseEvent(None, Quartz.${down}, p, Quartz.${btn})); Quartz.CGEventPost(Quartz.kCGHIDEventTap, Quartz.CGEventCreateMouseEvent(None, Quartz.${up}, p, Quartz.${btn}))`
-      ], () => {});
+    case 'click':
+      sendPointerCmd({ action: 'click', right: Boolean(msg.right) });
       break;
-    }
-    case 'scroll': {
-      const dy = Math.round(msg.dy || 0);
-      execFile('/usr/bin/python3', [
-        '-c',
-        `import Quartz; e=Quartz.CGEventCreateScrollWheelEvent(None, Quartz.kCGScrollEventUnitLine, 1, ${dy}); Quartz.CGEventPost(Quartz.kCGHIDEventTap, e)`
-      ], () => {});
+    case 'scroll':
+      sendPointerCmd({ action: 'scroll', dy: Math.round(msg.dy || 0) });
       break;
-    }
     case 'start_mac_cast':
       sendToUI('mac-cast-command', { start: true });
       break;
@@ -243,6 +255,11 @@ function startBridgeServer() {
 }
 
 function createWindow() {
+  const iconOpt = fs.existsSync(ICON_PATH) ? { icon: ICON_PATH } : {};
+  if (process.platform === 'darwin' && app.dock && fs.existsSync(ICON_PATH)) {
+    app.dock.setIcon(nativeImage.createFromPath(ICON_PATH));
+  }
+
   win = new BrowserWindow({
     width: 500,
     height: 850,
@@ -254,6 +271,7 @@ function createWindow() {
     vibrancy: 'under-window',
     visualEffectState: 'active',
     backgroundColor: '#00000000',
+    ...iconOpt,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js')
     }
@@ -336,6 +354,7 @@ ipcMain.handle('send-file', async (_, filePath) => {
 });
 
 app.whenReady().then(() => {
+  startInputHelper();
   startBridgeServer();
   startUdpDiscovery();
   createWindow();
@@ -343,6 +362,7 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   if (clipboardTimer) clearInterval(clipboardTimer);
+  if (inputHelper) inputHelper.kill();
   if (udpServer) udpServer.close();
   if (wss) wss.close();
   if (process.platform !== 'darwin') app.quit();

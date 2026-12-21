@@ -275,6 +275,12 @@ class BridgeService : Service() {
             "back" -> acc.pressBack()
             "home" -> acc.pressHome()
             "recents" -> acc.pressRecents()
+            "text" -> acc.inputText(obj.optString("text"))
+            "key" -> when (obj.optString("key")) {
+                "backspace" -> acc.pressBackspace()
+                "enter" -> acc.pressEnter()
+                "escape" -> acc.pressBack()
+            }
         }
     }
 
@@ -303,12 +309,17 @@ class BridgeService : Service() {
         } catch (_: Exception) {}
     }
 
-    private fun getRealScreenMetrics(): DisplayMetrics {
-        val dm = DisplayMetrics()
+    private fun getRealScreenSizeAndDpi(): Triple<Int, Int, Int> {
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        val dm = DisplayMetrics()
         @Suppress("DEPRECATION")
         wm.defaultDisplay.getRealMetrics(dm)
-        return dm
+        return if (Build.VERSION.SDK_INT >= 30) {
+            val b = wm.maximumWindowMetrics.bounds
+            Triple(b.width(), b.height(), dm.densityDpi)
+        } else {
+            Triple(dm.widthPixels, dm.heightPixels, dm.densityDpi)
+        }
     }
 
     private fun startScreenCapture(resultCode: Int, data: Intent) {
@@ -329,9 +340,9 @@ class BridgeService : Service() {
         projectionCallback = callback
         projection.registerCallback(callback, captureHandler)
 
-        val dm = getRealScreenMetrics()
+        val (screenW, screenH, densityDpi) = getRealScreenSizeAndDpi()
         val targetW = 540
-        val targetH = ((dm.heightPixels.toFloat() / dm.widthPixels.toFloat()) * targetW)
+        val targetH = ((screenH.toFloat() / screenW.toFloat()) * targetW)
             .toInt()
             .coerceAtLeast(640)
 
@@ -376,7 +387,7 @@ class BridgeService : Service() {
             "MirrorLink",
             targetW,
             targetH,
-            dm.densityDpi,
+            densityDpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
             imageReader?.surface,
             null,

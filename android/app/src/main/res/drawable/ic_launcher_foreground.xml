@@ -5,47 +5,47 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Left half: Apple silhouette (frosted white) -->
-    <!-- Apple leaf curving subtly toward center -->
-    <path
-        android:fillColor="#F8FAFC"
-        android:pathData="M53.2,34.5 C53.2,29.8 49.4,26.2 44.8,26.6 C44.6,31.2 48.5,34.9 53.2,34.5 Z" />
-
-    <!-- Apple left body half, flat-joined cleanly at center seam x=53.2 -->
-    <path
-        android:fillColor="#F8FAFC"
-        android:pathData="M53.2,40.2 C48.8,40.2 46.2,37.8 42.1,37.8 C34.8,37.8 29.2,44.1 29.2,52.8 C29.2,63.9 36.2,76.8 43.2,76.8 C46.4,76.8 49.4,74.8 53.2,74.8 Z" />
-
-    <!-- Right half: Android mascot silhouette (Android green) -->
-    <!-- Antenna -->
+    <!-- Left half: Android mascot silhouette (Android green #3DDC84) -->
+    <!-- Left antenna -->
     <path
         android:fillColor="#00000000"
         android:strokeColor="#3DDC84"
         android:strokeWidth="2.8"
         android:strokeLineCap="round"
-        android:pathData="M65.8,39.4 L71.2,30.2" />
+        android:pathData="M42.2,39.4 L36.8,30.2" />
 
-    <!-- Android right dome head, flat-joined cleanly at center seam x=54.8 -->
+    <!-- Android left dome head, flat-joined at center seam x=53.2 -->
     <path
         android:fillColor="#3DDC84"
-        android:pathData="M54.8,38.0 C67.2,38.0 77.2,45.8 77.2,55.5 L54.8,55.5 Z" />
+        android:pathData="M53.2,38.0 C40.8,38.0 30.8,45.8 30.8,55.5 L53.2,55.5 Z" />
 
     <!-- Android eye cutout -->
     <path
         android:fillColor="#0F172A"
-        android:pathData="M65.2,47.2 m-2.3,0 a2.3,2.3 0 1,0 4.6,0 a2.3,2.3 0 1,0 -4.6,0" />
+        android:pathData="M42.8,47.2 m-2.3,0 a2.3,2.3 0 1,0 4.6,0 a2.3,2.3 0 1,0 -4.6,0" />
 
-    <!-- Android right torso body half -->
+    <!-- Android left torso body half -->
     <path
         android:fillColor="#3DDC84"
-        android:pathData="M54.8,58.2 L74.2,58.2 L74.2,70.8 C74.2,74.1 71.5,76.8 68.2,76.8 L54.8,76.8 Z" />
+        android:pathData="M53.2,58.2 L33.8,58.2 L33.8,70.8 C33.8,74.1 36.5,76.8 39.8,76.8 L53.2,76.8 Z" />
 
-    <!-- Android right arm -->
+    <!-- Android left arm -->
     <path
         android:fillColor="#3DDC84"
-        android:pathData="M78.0,58.2 C79.9,58.2 81.4,59.7 81.4,61.6 L81.4,69.6 C81.4,71.5 79.9,73.0 78.0,73.0 C76.1,73.0 74.6,71.5 74.6,69.6 L74.6,61.6 C74.6,59.7 76.1,58.2 78.0,58.2 Z" />
+        android:pathData="M30.0,58.2 C28.1,58.2 26.6,59.7 26.6,61.6 L26.6,69.6 C26.6,71.5 28.1,73.0 30.0,73.0 C31.9,73.0 33.4,71.5 33.4,69.6 L33.4,61.6 C33.4,59.7 31.9,58.2 30.0,58.2 Z" />
 
-    <!-- Glowing center midsection bridge seam fusing Apple and Android -->
+    <!-- Right half: Bitten half of Apple logo (frosted white #F8FAFC) -->
+    <!-- Apple leaf curving subtly up-right from center -->
+    <path
+        android:fillColor="#F8FAFC"
+        android:pathData="M54.8,35.0 C54.8,30.2 58.6,26.6 63.4,27.0 C63.6,31.6 59.6,35.4 54.8,35.0 Z" />
+
+    <!-- Apple right body half with iconic bite cutout on the right edge -->
+    <path
+        android:fillColor="#F8FAFC"
+        android:pathData="M54.8,40.2 C59.2,40.2 61.8,37.8 66.0,37.8 C70.8,37.8 74.6,40.2 76.9,43.8 C72.6,46.0 70.6,49.8 70.6,54.2 C70.6,59.2 73.2,63.2 77.6,64.8 C75.2,71.2 70.2,76.8 64.8,76.8 C61.6,76.8 58.6,74.8 54.8,74.8 Z" />
+
+    <!-- Glowing center midsection bridge seam fusing Android and Apple -->
     <path
         android:fillColor="#00000000"
         android:strokeColor="#38BDF8"
