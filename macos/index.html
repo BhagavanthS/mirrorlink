@@ -543,7 +543,7 @@
               <div>Phone Audio on Mac</div>
               <div class="muted">Forward media audio from phone</div>
             </div>
-            <label class="switch"><input type="checkbox" id="phoneAudioChk"><span class="slider"></span></label>
+            <label class="switch"><input type="checkbox" id="phoneAudioChk" checked><span class="slider"></span></label>
           </div>
           <div class="list-row">
             <div>
@@ -800,11 +800,65 @@
     macCastChk.onchange = () => setMacCast(macCastChk.checked);
     window.mirrorLink.onMacCastCommand((d) => setMacCast(Boolean(d.start)));
 
+    let macAudioStream = null;
+    let macAudioCtx = null;
+    let macAudioProc = null;
+
+    function stopMacAudioForward() {
+      if (macAudioProc) { try { macAudioProc.disconnect(); } catch (_) {} macAudioProc = null; }
+      if (macAudioCtx) { try { macAudioCtx.close(); } catch (_) {} macAudioCtx = null; }
+      if (macAudioStream) { macAudioStream.getTracks().forEach((t) => t.stop()); macAudioStream = null; }
+    }
+
+    async function startMacAudioForward() {
+      stopMacAudioForward();
+      try {
+        macAudioStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+        macAudioStream.getVideoTracks().forEach((t) => t.stop());
+        const audioTracks = macAudioStream.getAudioTracks();
+        if (!audioTracks.length) {
+          stopMacAudioForward();
+          document.getElementById('macAudioChk').checked = false;
+          window.mirrorLink.setAudioOption({
+            phoneAudioOnMac: document.getElementById('phoneAudioChk').checked,
+            macAudioOnPhone: false
+          });
+          return;
+        }
+        macAudioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+        const src = macAudioCtx.createMediaStreamSource(new MediaStream([audioTracks[0]]));
+        macAudioProc = macAudioCtx.createScriptProcessor(2048, 1, 1);
+        macAudioProc.onaudioprocess = (ev) => {
+          const input = ev.inputBuffer.getChannelData(0);
+          const buf = new ArrayBuffer(input.length * 2);
+          const view = new DataView(buf);
+          for (let i = 0; i < input.length; i++) {
+            const s = Math.max(-1, Math.min(1, input[i]));
+            view.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+          }
+          const bytes = new Uint8Array(buf);
+          let bin = '';
+          for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+          window.mirrorLink.sendMacAudio(btoa(bin));
+        };
+        src.connect(macAudioProc);
+        macAudioProc.connect(macAudioCtx.destination);
+      } catch (_) {
+        stopMacAudioForward();
+        document.getElementById('macAudioChk').checked = false;
+        window.mirrorLink.setAudioOption({
+          phoneAudioOnMac: document.getElementById('phoneAudioChk').checked,
+          macAudioOnPhone: false
+        });
+      }
+    }
+
     const sendAudioPrefs = () => {
-      window.mirrorLink.setAudioOption({
-        phoneAudioOnMac: document.getElementById('phoneAudioChk').checked,
-        macAudioOnPhone: document.getElementById('macAudioChk').checked
-      });
+      const phoneOn = document.getElementById('phoneAudioChk').checked;
+      const macOn = document.getElementById('macAudioChk').checked;
+      window.mirrorLink.setAudioOption({ phoneAudioOnMac: phoneOn, macAudioOnPhone: macOn });
+      if (macOn) startMacAudioForward();
+      else stopMacAudioForward();
     };
     document.getElementById('phoneAudioChk').onchange = sendAudioPrefs;
     document.getElementById('macAudioChk').onchange = sendAudioPrefs;

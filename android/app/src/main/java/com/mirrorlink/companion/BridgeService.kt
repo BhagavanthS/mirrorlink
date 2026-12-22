@@ -28,6 +28,7 @@ import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.media.AudioRecord
+import android.media.AudioTrack
 import android.media.ImageReader
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
@@ -51,6 +52,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -80,6 +82,9 @@ class BridgeService : Service() {
     @Volatile private var audioStreaming = false
     @Volatile private var phoneAudioEnabled = true
     private var mutedByMirrorLink = false
+    private var savedMusicVolume = -1
+    private var macAudioTrack: AudioTrack? = null
+    @Volatile private var macAudioOnPhone = false
     @Volatile private var wasCasting = false
     private var savedSysBrightness = -1
     private var savedSysBrightnessMode = -1
@@ -289,6 +294,8 @@ class BridgeService : Service() {
                         "stop_cast_request" -> mainHandler.post { stopScreenCapture() }
                         "audio_option" -> {
                             phoneAudioEnabled = obj.optBoolean("phoneAudioOnMac", true)
+                            macAudioOnPhone = obj.optBoolean("macAudioOnPhone", false)
+                            if (!macAudioOnPhone) stopMacAudioTrack()
                             if (phoneAudioEnabled && mediaProjection != null) startAudioCapture(mediaProjection!!)
                             else if (!phoneAudioEnabled) stopAudioCapture()
                         }
@@ -309,6 +316,12 @@ class BridgeService : Service() {
                         }
                     }
                 } catch (_: Exception) {}
+            }
+
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                if (bytes.size > 1 && bytes[0].toInt() == 0x03) {
+                    playMacAudioPcm(bytes.substring(1).toByteArray())
+                }
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
@@ -576,13 +589,9 @@ class BridgeService : Service() {
             audioRecord = record
             audioStreaming = true
             record.startRecording()
-            try {
-                val am = getSystemService(AUDIO_SERVICE) as AudioManager
-                if (!am.isStreamMute(AudioManager.STREAM_MUSIC)) {
-                    am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0)
-                    mutedByMirrorLink = true
-                }
-            } catch (_: Exception) {}
+            if (!macAudioOnPhone) {
+                mutePhoneSpeakerForMirror()
+            }
             audioThread = Thread {
                 val pcm = ByteArray(2400)
                 val packet = ByteArray(pcm.size + 1)
@@ -601,15 +610,77 @@ class BridgeService : Service() {
         }
     }
 
+    private fun mutePhoneSpeakerForMirror() {
+        try {
+            val am = getSystemService(AUDIO_SERVICE) as AudioManager
+            if (!mutedByMirrorLink) {
+                savedMusicVolume = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+                mutedByMirrorLink = true
+            }
+            am.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
+            am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0)
+        } catch (_: Exception) {}
+    }
+
+    private fun restorePhoneSpeakerAfterMirror() {
+        if (!mutedByMirrorLink) return
+        try {
+            val am = getSystemService(AUDIO_SERVICE) as AudioManager
+            am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0)
+            if (savedMusicVolume >= 0) {
+                am.setStreamVolume(AudioManager.STREAM_MUSIC, savedMusicVolume, 0)
+            }
+        } catch (_: Exception) {}
+        mutedByMirrorLink = false
+        savedMusicVolume = -1
+    }
+
+    private fun playMacAudioPcm(pcm: ByteArray) {
+        if (!macAudioOnPhone || pcm.isEmpty()) return
+        try {
+            var track = macAudioTrack
+            if (track == null || track.state != AudioTrack.STATE_INITIALIZED) {
+                val sampleRate = 24000
+                val minBuf = AudioTrack.getMinBufferSize(
+                    sampleRate,
+                    AudioFormat.CHANNEL_OUT_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT
+                ).coerceAtLeast(4800)
+                track = AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setSampleRate(sampleRate)
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(minBuf * 2)
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .build()
+                track.play()
+                macAudioTrack = track
+            }
+            track.write(pcm, 0, pcm.size)
+        } catch (_: Exception) {
+            stopMacAudioTrack()
+        }
+    }
+
+    private fun stopMacAudioTrack() {
+        try { macAudioTrack?.stop() } catch (_: Exception) {}
+        try { macAudioTrack?.release() } catch (_: Exception) {}
+        macAudioTrack = null
+    }
+
     private fun stopAudioCapture() {
         audioStreaming = false
-        if (mutedByMirrorLink) {
-            try {
-                val am = getSystemService(AUDIO_SERVICE) as AudioManager
-                am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0)
-            } catch (_: Exception) {}
-            mutedByMirrorLink = false
-        }
+        restorePhoneSpeakerAfterMirror()
         try { audioRecord?.stop() } catch (_: Exception) {}
         try { audioRecord?.release() } catch (_: Exception) {}
         audioRecord = null
@@ -674,6 +745,7 @@ class BridgeService : Service() {
 
     override fun onDestroy() {
         stopped = true
+        stopMacAudioTrack()
         stopScreenCapture()
         mainHandler.removeCallbacksAndMessages(null)
         clipboardManager.removePrimaryClipChangedListener(clipListener)

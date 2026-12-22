@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('mirrorLink', {
   getPairingQr: () => ipcRenderer.invoke('get-pairing-qr'),
   getScreenSource: () => ipcRenderer.invoke('get-screen-source'),
   sendMacFrame: (dataUrl) => ipcRenderer.send('mac-screen-frame', dataUrl),
+  sendMacAudio: (b64) => ipcRenderer.send('mac-audio-chunk', b64),
   toggleFullscreen: () => ipcRenderer.invoke('toggle-fullscreen'),
   sendControl: (cmd) => ipcRenderer.invoke('send-control', cmd),
   requestCast: (start) => ipcRenderer.invoke('request-cast', start),

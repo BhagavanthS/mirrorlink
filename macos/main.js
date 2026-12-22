@@ -384,6 +384,18 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js')
     }
   });
+  win.webContents.session.setDisplayMediaRequestHandler(async (request, callback) => {
+    try {
+      const sources = await desktopCapturer.getSources({ types: ['screen'] });
+      if (sources.length) {
+        callback({ video: sources[0], audio: 'loopback' });
+      } else {
+        callback({});
+      }
+    } catch (_) {
+      callback({});
+    }
+  });
   win.loadFile('index.html');
 }
 
@@ -401,6 +413,16 @@ ipcMain.handle('get-pairing-qr', async () => {
 ipcMain.handle('get-screen-source', async () => {
   const sources = await desktopCapturer.getSources({ types: ['screen'] });
   return sources.length ? sources[0].id : null;
+});
+
+ipcMain.on('mac-audio-chunk', (_, base64) => {
+  if (phoneSocket && phoneSocket.readyState === WebSocket.OPEN && typeof base64 === 'string' && base64.length) {
+    const pcm = Buffer.from(base64, 'base64');
+    const packet = Buffer.allocUnsafe(pcm.length + 1);
+    packet[0] = 0x03;
+    pcm.copy(packet, 1);
+    phoneSocket.send(packet, { binary: true });
+  }
 });
 
 ipcMain.on('mac-screen-frame', (_, dataUrl) => {
