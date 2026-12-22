@@ -3,11 +3,15 @@ package com.mirrorlink.companion
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.Dialog
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
@@ -15,19 +19,26 @@ import android.os.Bundle
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.speech.RecognizerIntent
-import android.view.WindowManager
-import androidx.activity.OnBackPressedCallback
+import android.text.Editable
 import android.text.TextUtils
+import android.text.TextWatcher
 import android.util.Base64
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
+import android.view.Window
+import android.view.WindowManager
+import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -552,41 +563,216 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private data class NotifAppEntry(
+        val pkg: String,
+        val label: String,
+        val sourceTag: String,
+        val isDuplicateName: Boolean
+    )
+
+    private fun resolveAppSourceTag(info: ApplicationInfo): String {
+        val pkg = info.packageName.lowercase()
+        return when {
+            pkg.startsWith("com.google.") -> "Google"
+            pkg.startsWith("com.coloros.") || pkg.startsWith("com.oplus.") || pkg.startsWith("com.oppo.") || pkg.startsWith("com.heytap.") || pkg.startsWith("com.oneplus.") || pkg.startsWith("com.realme.") -> "System UI"
+            pkg.startsWith("com.android.") -> "Android"
+            pkg.startsWith("com.samsung.") -> "Samsung"
+            pkg.startsWith("com.whatsapp") || pkg.startsWith("com.instagram") || pkg.startsWith("com.facebook") || pkg.startsWith("com.meta.") -> "Meta"
+            pkg.startsWith("com.microsoft.") -> "Microsoft"
+            (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0 -> "System"
+            else -> "App"
+        }
+    }
+
     private fun showAppFilterDialog() {
         val pm = packageManager
-        val apps = pm.getInstalledApplications(0)
+        val rawApps = pm.getInstalledApplications(0)
             .filter { it.packageName != packageName && pm.getLaunchIntentForPackage(it.packageName) != null }
-            .map { it.packageName to pm.getApplicationLabel(it).toString() }
-            .distinctBy { it.first }
-            .sortedBy { it.second.lowercase() }
+            .distinctBy { it.packageName }
+            .map { info -> Triple(info, pm.getApplicationLabel(info).toString().trim(), resolveAppSourceTag(info)) }
 
-        if (apps.isEmpty()) {
+        if (rawApps.isEmpty()) {
             statusText.text = "No apps found to filter"
             return
         }
 
+        val nameCounts = rawApps.groupingBy { it.second.lowercase() }.eachCount()
+        val allApps = rawApps
+            .map { (info, label, tag) ->
+                NotifAppEntry(
+                    pkg = info.packageName,
+                    label = label,
+                    sourceTag = tag,
+                    isDuplicateName = (nameCounts[label.lowercase()] ?: 0) > 1
+                )
+            }
+            .sortedWith(compareBy({ it.label.lowercase() }, { it.pkg.lowercase() }))
+
         val prefs = getSharedPreferences("mirrorlink", MODE_PRIVATE)
         val currentAllowed = (prefs.getStringSet("allowed_notif_pkgs", emptySet()) ?: emptySet()).toMutableSet()
-        val labels = apps.map { it.second }.toTypedArray()
-        val checked = BooleanArray(apps.size) { i -> currentAllowed.contains(apps[i].first) }
+        val iconCache = mutableMapOf<String, Drawable?>()
+        var showSelectedOnly = false
+        var currentQuery = ""
+        var filteredApps = allApps
 
-        AlertDialog.Builder(this)
-            .setTitle("Allow Notifications From")
-            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
-                val pkg = apps[which].first
-                if (isChecked) currentAllowed.add(pkg) else currentAllowed.remove(pkg)
+        val dialog = Dialog(this)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.setContentView(R.layout.dialog_notif_apps)
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setLayout(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                (resources.displayMetrics.heightPixels * 0.86f).toInt()
+            )
+            setGravity(Gravity.BOTTOM)
+            attributes = attributes.apply { dimAmount = 0.36f }
+            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        }
+
+        val subtitle = dialog.findViewById<TextView>(R.id.notifDialogSubtitle)
+        val closeBtn = dialog.findViewById<Button>(R.id.notifDialogCloseBtn)
+        val searchInput = dialog.findViewById<EditText>(R.id.notifSearchInput)
+        val filterAllBtn = dialog.findViewById<Button>(R.id.notifFilterAllBtn)
+        val filterSelectedBtn = dialog.findViewById<Button>(R.id.notifFilterSelectedBtn)
+        val selectAllBtn = dialog.findViewById<Button>(R.id.notifSelectAllBtn)
+        val clearAllBtn = dialog.findViewById<Button>(R.id.notifClearAllBtn)
+        val listView = dialog.findViewById<ListView>(R.id.notifAppsListView)
+        val emptyText = dialog.findViewById<TextView>(R.id.notifAppsEmptyText)
+        val cancelBtn = dialog.findViewById<Button>(R.id.notifDialogCancelBtn)
+        val saveBtn = dialog.findViewById<Button>(R.id.notifDialogSaveBtn)
+
+        fun updateHeaderCounts() {
+            val count = currentAllowed.size
+            subtitle.text = if (count == 0) "No apps selected yet" else "$count app${if (count == 1) "" else "s"} allowed on your Mac"
+            filterSelectedBtn.text = if (count > 0) "Selected ($count)" else "Selected"
+            saveBtn.text = if (count > 0) "Save ($count)" else "Save"
+        }
+
+        fun syncFilterPills() {
+            filterAllBtn.setBackgroundResource(if (!showSelectedOnly) R.drawable.pill_primary else R.drawable.pill_secondary)
+            filterAllBtn.setTextColor(if (!showSelectedOnly) Color.WHITE else Color.parseColor("#141416"))
+            filterSelectedBtn.setBackgroundResource(if (showSelectedOnly) R.drawable.pill_primary else R.drawable.pill_secondary)
+            filterSelectedBtn.setTextColor(if (showSelectedOnly) Color.WHITE else Color.parseColor("#141416"))
+        }
+
+        val inflater = LayoutInflater.from(this)
+        val adapter = object : BaseAdapter() {
+            override fun getCount(): Int = filteredApps.size
+            override fun getItem(position: Int): NotifAppEntry = filteredApps[position]
+            override fun getItemId(position: Int): Long = position.toLong()
+
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val row = convertView ?: inflater.inflate(R.layout.item_notif_app, parent, false)
+                val entry = filteredApps[position]
+                val iconView = row.findViewById<ImageView>(R.id.appRowIcon)
+                val nameView = row.findViewById<TextView>(R.id.appRowName)
+                val badgeView = row.findViewById<TextView>(R.id.appRowBadge)
+                val pkgView = row.findViewById<TextView>(R.id.appRowPkg)
+                val sw = row.findViewById<SwitchCompat>(R.id.appRowSwitch)
+
+                val icon = iconCache.getOrPut(entry.pkg) {
+                    try {
+                        pm.getApplicationIcon(entry.pkg)
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                if (icon != null) {
+                    iconView.setImageDrawable(icon)
+                } else {
+                    iconView.setImageResource(android.R.drawable.sym_def_app_icon)
+                }
+
+                nameView.text = entry.label
+                if (entry.isDuplicateName) {
+                    badgeView.visibility = View.VISIBLE
+                    badgeView.text = entry.sourceTag
+                } else {
+                    badgeView.visibility = View.GONE
+                }
+                pkgView.text = entry.pkg
+                sw.isChecked = currentAllowed.contains(entry.pkg)
+                return row
             }
-            .setPositiveButton("Save") { _, _ ->
-                prefs.edit()
-                    .putStringSet("allowed_notif_pkgs", currentAllowed)
-                    .putBoolean("filter_apps_only", true)
-                    .apply()
-                findViewById<SwitchCompat>(R.id.filterAppsSwitch).isChecked = true
-                updateSelectedAppsLabel()
-                statusText.text = "Updated notification filter (${currentAllowed.size} apps)"
+        }
+        listView.adapter = adapter
+
+        fun applyFilter() {
+            val q = currentQuery.trim().lowercase()
+            filteredApps = allApps.filter { entry ->
+                val matchesTab = !showSelectedOnly || currentAllowed.contains(entry.pkg)
+                val matchesQuery = q.isEmpty() ||
+                    entry.label.lowercase().contains(q) ||
+                    entry.pkg.lowercase().contains(q) ||
+                    entry.sourceTag.lowercase().contains(q)
+                matchesTab && matchesQuery
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+            emptyText.visibility = if (filteredApps.isEmpty()) View.VISIBLE else View.GONE
+            listView.visibility = if (filteredApps.isEmpty()) View.GONE else View.VISIBLE
+            adapter.notifyDataSetChanged()
+            updateHeaderCounts()
+        }
+
+        listView.setOnItemClickListener { view, _, position, _ ->
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            val entry = filteredApps[position]
+            if (currentAllowed.contains(entry.pkg)) currentAllowed.remove(entry.pkg)
+            else currentAllowed.add(entry.pkg)
+            if (showSelectedOnly) {
+                applyFilter()
+            } else {
+                adapter.notifyDataSetChanged()
+                updateHeaderCounts()
+            }
+        }
+
+        searchInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                currentQuery = s?.toString() ?: ""
+                applyFilter()
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+
+        filterAllBtn.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            showSelectedOnly = false
+            syncFilterPills()
+            applyFilter()
+        }
+        filterSelectedBtn.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            showSelectedOnly = true
+            syncFilterPills()
+            applyFilter()
+        }
+        selectAllBtn.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            filteredApps.forEach { currentAllowed.add(it.pkg) }
+            applyFilter()
+        }
+        clearAllBtn.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            currentAllowed.clear()
+            applyFilter()
+        }
+        closeBtn.setOnClickListener { dialog.dismiss() }
+        cancelBtn.setOnClickListener { dialog.dismiss() }
+        saveBtn.setOnClickListener {
+            prefs.edit()
+                .putStringSet("allowed_notif_pkgs", currentAllowed.toSet())
+                .putBoolean("filter_apps_only", true)
+                .apply()
+            findViewById<SwitchCompat>(R.id.filterAppsSwitch).isChecked = true
+            updateSelectedAppsLabel()
+            statusText.text = "Updated notification filter (${currentAllowed.size} apps)"
+            dialog.dismiss()
+        }
+
+        syncFilterPills()
+        applyFilter()
+        dialog.show()
     }
 
     private fun setScreenDim(dim: Boolean) {
