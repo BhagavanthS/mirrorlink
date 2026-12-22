@@ -798,6 +798,7 @@
       kbdToggleBtn.textContent = macKbdMode ? '⌨ Mac Kbd: ON' : '⌨ Phone Kbd';
       kbdToggleBtn.style.background = macKbdMode ? 'linear-gradient(180deg, #2d95ff 0%, #0071e3 100%)' : '';
       kbdToggleBtn.style.color = macKbdMode ? '#ffffff' : '';
+      kbdToggleBtn.blur();
     };
     document.getElementById('openFolderBtn').onclick = () => window.mirrorLink.openReceivedFolder();
 
@@ -1032,15 +1033,33 @@
 
   </script>
 
-  <canvas id="dustSplashCanvas" style="position:fixed;inset:0;width:100vw;height:100vh;z-index:9999;cursor:pointer;"></canvas>
+  <div id="dustSplashOverlay" style="position:fixed;inset:0;width:100vw;height:100vh;z-index:9999;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-direction:column;background:linear-gradient(155deg,#f4f8ff 0%,#e8effc 100%);">
+    <canvas id="dustSplashCanvas" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;"></canvas>
+    <img id="splashIconImg" src="icon.png" alt="MirrorLink" style="width:148px;height:148px;object-fit:contain;opacity:0;pointer-events:none;position:relative;z-index:2;filter:drop-shadow(0 16px 32px rgba(15,23,42,0.18));">
+    <div id="splashTextWrap" style="margin-top:16px;text-align:center;opacity:0;transform:translateY(12px);pointer-events:none;position:relative;z-index:2;">
+      <div id="splashTitle" style="font-size:34px;font-weight:700;letter-spacing:-0.03em;line-height:1.1;color:#0f172a;">MirrorLink</div>
+      <div id="splashSub" style="margin-top:6px;font-size:13.5px;font-weight:500;letter-spacing:0.04em;color:#64748b;">by Bhagavanth S</div>
+    </div>
+  </div>
   <script>
     (function runThanosSplash() {
+      const overlay = document.getElementById('dustSplashOverlay');
       const canvas = document.getElementById('dustSplashCanvas');
-      if (!canvas) return;
+      const iconEl = document.getElementById('splashIconImg');
+      const textWrap = document.getElementById('splashTextWrap');
+      const titleEl = document.getElementById('splashTitle');
+      const subEl = document.getElementById('splashSub');
+      if (!overlay || !canvas || !iconEl || !textWrap) return;
+
+      const isDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      if (isDark) {
+        overlay.style.background = 'linear-gradient(155deg, #0b1020 0%, #0f172a 100%)';
+        titleEl.style.color = '#f8fafc';
+        subEl.style.color = 'rgba(248, 250, 252, 0.68)';
+      }
+
       const ctx = canvas.getContext('2d');
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const isDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-
       const W = window.innerWidth;
       const H = window.innerHeight;
       canvas.width = Math.round(W * dpr);
@@ -1051,112 +1070,87 @@
       const done = () => {
         if (finished) return;
         finished = true;
-        canvas.remove();
+        overlay.remove();
       };
-      canvas.addEventListener('click', done);
+      overlay.addEventListener('click', done);
 
       const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
       const easeInCubic = (t) => t * t * t;
 
-      const iconImg = new Image();
-      iconImg.src = 'icon.png';
+      function startSplash() {
+        const iconRect = iconEl.getBoundingClientRect();
+        const textRect = textWrap.getBoundingClientRect();
+        const icLeft = iconRect.left;
+        const icTop = iconRect.top;
+        const icSize = iconRect.width || 148;
 
-      function startWithIcon(imgLoaded) {
-        const iconSize = Math.max(118, Math.min(168, Math.min(W, H) * 0.27));
-        const cx = W / 2;
-        const iconCy = H * 0.43;
-        const iconLeft = cx - iconSize / 2;
-        const iconTop = iconCy - iconSize / 2;
-
-        // Sample icon pixels
+        // Sample ONLY colors & coordinates for particles — the actual visible icon & text stay 100% pure DOM!
         const particles = [];
+        const sampleSize = 60;
         const icOff = document.createElement('canvas');
-        icOff.width = Math.round(iconSize);
-        icOff.height = Math.round(iconSize);
+        icOff.width = sampleSize;
+        icOff.height = sampleSize;
         const icCtx = icOff.getContext('2d');
-        if (imgLoaded) {
-          icCtx.drawImage(iconImg, 0, 0, icOff.width, icOff.height);
-        } else {
-          icCtx.fillStyle = '#0a84ff';
-          icCtx.fillRect(10, 10, icOff.width - 20, icOff.height - 20);
-        }
-        const icData = icCtx.getImageData(0, 0, icOff.width, icOff.height).data;
-        const icStep = Math.max(3, Math.floor(icOff.width / 42));
-        for (let y = 0; y < icOff.height; y += icStep) {
-          for (let x = 0; x < icOff.width; x += icStep) {
-            const idx = (y * icOff.width + x) * 4;
-            const a = icData[idx + 3];
-            if (a > 65) {
-              const angle = Math.random() * Math.PI * 2;
-              const dist = 70 + Math.random() * 190;
-              particles.push({
-                kind: 'icon',
-                tx: iconLeft + x,
-                ty: iconTop + y,
-                sx: iconLeft + x + Math.cos(angle) * dist,
-                sy: iconTop + y + Math.sin(angle) * dist,
-                r: icData[idx],
-                g: icData[idx + 1],
-                b: icData[idx + 2],
-                size: 1.7 + Math.random() * 1.5,
-                dx: 100 + Math.random() * 230,
-                dy: -(70 + Math.random() * 160),
-                delay: 0
-              });
+        try {
+          icCtx.drawImage(iconEl, 0, 0, sampleSize, sampleSize);
+          const icData = icCtx.getImageData(0, 0, sampleSize, sampleSize).data;
+          const sc = icSize / sampleSize;
+          for (let y = 0; y < sampleSize; y += 2) {
+            for (let x = 0; x < sampleSize; x += 2) {
+              const idx = (y * sampleSize + x) * 4;
+              if (icData[idx + 3] > 75) {
+                const tx = icLeft + x * sc;
+                const ty = icTop + y * sc;
+                const angle = Math.random() * Math.PI * 2;
+                const dist = 65 + Math.random() * 185;
+                particles.push({
+                  kind: 'icon',
+                  tx, ty,
+                  sx: tx + Math.cos(angle) * dist,
+                  sy: ty + Math.sin(angle) * dist,
+                  r: icData[idx],
+                  g: icData[idx + 1],
+                  b: icData[idx + 2],
+                  size: 1.8 + Math.random() * 1.5,
+                  dx: 95 + Math.random() * 225,
+                  dy: -(70 + Math.random() * 160),
+                  delay: 0
+                });
+              }
             }
           }
+        } catch (_) {}
+
+        // Clean sparse dust stream aligned with the real typography band
+        const txCenter = textRect.left + textRect.width / 2;
+        const txW = Math.max(120, textRect.width * 0.9);
+        const txTop = textRect.top;
+        const txH = Math.max(48, textRect.height);
+        for (let i = 0; i < 240; i++) {
+          const isSub = i > 165;
+          const tx = txCenter + (Math.random() * 2 - 1) * (isSub ? txW * 0.36 : txW * 0.5);
+          const ty = isSub ? (txTop + txH - 10 - Math.random() * 12) : (txTop + 6 + Math.random() * 28);
+          const angle = Math.random() * Math.PI * 2;
+          const dist = 28 + Math.random() * 88;
+          particles.push({
+            kind: 'text',
+            tx, ty,
+            sx: tx + Math.cos(angle) * dist,
+            sy: ty + Math.sin(angle) * dist + 28,
+            r: isDark ? (isSub ? 160 : 240) : (isSub ? 100 : 22),
+            g: isDark ? (isSub ? 170 : 244) : (isSub ? 116 : 32),
+            b: isDark ? (isSub ? 190 : 250) : (isSub ? 139 : 50),
+            size: 1.3 + Math.random() * 1.2,
+            dx: 85 + Math.random() * 205,
+            dy: -(62 + Math.random() * 150),
+            delay: 0
+          });
         }
 
-        // Sample "MirrorLink" + "by Bhagavanth S" text pixels
-        const titleColor = isDark ? '#f5f7fc' : '#111827';
-        const subColor = isDark ? 'rgba(245,247,252,0.78)' : 'rgba(17,24,39,0.76)';
-        const txOff = document.createElement('canvas');
-        txOff.width = Math.round(Math.min(W - 40, 420));
-        txOff.height = 96;
-        const txCtx = txOff.getContext('2d');
-        txCtx.textAlign = 'center';
-        txCtx.textBaseline = 'middle';
-        txCtx.font = '700 38px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
-        txCtx.fillStyle = titleColor;
-        txCtx.fillText('MirrorLink', txOff.width / 2, 32);
-        txCtx.font = '500 15px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif';
-        txCtx.fillStyle = subColor;
-        txCtx.fillText('by Bhagavanth S', txOff.width / 2, 68);
-
-        const txLeft = cx - txOff.width / 2;
-        const txTop = iconTop + iconSize + 10;
-        const txData = txCtx.getImageData(0, 0, txOff.width, txOff.height).data;
-        const txStep = 2;
-        for (let y = 0; y < txOff.height; y += txStep) {
-          for (let x = 0; x < txOff.width; x += txStep) {
-            const idx = (y * txOff.width + x) * 4;
-            const a = txData[idx + 3];
-            if (a > 75) {
-              const angle = Math.random() * Math.PI * 2;
-              const dist = 32 + Math.random() * 105;
-              particles.push({
-                kind: 'text',
-                tx: txLeft + x,
-                ty: txTop + y,
-                sx: txLeft + x + Math.cos(angle) * dist,
-                sy: txTop + y + Math.sin(angle) * dist + 38,
-                r: txData[idx],
-                g: txData[idx + 1],
-                b: txData[idx + 2],
-                size: 1.2 + Math.random() * 1.1,
-                dx: 85 + Math.random() * 210,
-                dy: -(65 + Math.random() * 155),
-                delay: 0
-              });
-            }
-          }
-        }
-
-        // Compute diagonal Thanos Snap wave delays (top-right sweeping down-left)
-        const minX = Math.min(iconLeft, txLeft);
-        const spanX = Math.max(1, Math.max(iconLeft + iconSize, txLeft + txOff.width) - minX);
-        const minY = iconTop;
-        const spanY = Math.max(1, (txTop + txOff.height) - minY);
+        const minX = icLeft;
+        const spanX = Math.max(1, icSize);
+        const minY = icTop;
+        const spanY = Math.max(1, (txTop + txH) - minY);
         for (const p of particles) {
           const nx = Math.max(0, Math.min(1, (p.tx - minX) / spanX));
           const ny = Math.max(0, Math.min(1, (p.ty - minY) / spanY));
@@ -1175,55 +1169,66 @@
 
           ctx.clearRect(0, 0, W, H);
 
-          const bgAlpha = elapsed < 2.0 ? 0.96 : 0.96 * (1 - easeInCubic(Math.min(1, (elapsed - 2.0) / 0.9)));
-          ctx.fillStyle = isDark
-            ? `rgba(14, 18, 28, ${bgAlpha.toFixed(3)})`
-            : `rgba(238, 243, 252, ${bgAlpha.toFixed(3)})`;
-          ctx.fillRect(0, 0, W, H);
+          // Pure DOM icon fades to 100% sharp as dust fades out — zero speckles during hold!
+          const iconA = elapsed < 0.56 ? 0
+            : elapsed < 0.90 ? easeOutCubic((elapsed - 0.56) / 0.34)
+            : elapsed < snapStart ? 1
+            : Math.max(0, 1 - easeInCubic((elapsed - snapStart) / 0.42));
+          iconEl.style.opacity = iconA.toFixed(3);
 
-          const iconT = Math.max(0, Math.min(1, elapsed / 0.92));
-          const textT = Math.max(0, Math.min(1, (elapsed - 0.78) / 0.62));
+          const textA = elapsed < 0.95 ? 0
+            : elapsed < 1.38 ? easeOutCubic((elapsed - 0.95) / 0.43)
+            : elapsed < snapStart ? 1
+            : Math.max(0, 1 - easeInCubic((elapsed - snapStart) / 0.38));
+          const textRise = elapsed < 1.38 ? (1 - easeOutCubic(Math.max(0, Math.min(1, (elapsed - 0.95) / 0.43)))) * 12 : 0;
+          textWrap.style.opacity = textA.toFixed(3);
+          textWrap.style.transform = `translateY(${textRise.toFixed(1)}px)`;
+
+          // Backdrop melts cleanly away into the live app during the final snap wave
+          const bgA = elapsed < 2.0 ? 1 : Math.max(0, 1 - easeInCubic(Math.min(1, (elapsed - 2.0) / 0.9)));
+          overlay.style.background = isDark
+            ? `linear-gradient(155deg, rgba(11,16,32,${bgA.toFixed(3)}) 0%, rgba(15,23,42,${bgA.toFixed(3)}) 100%)`
+            : `linear-gradient(155deg, rgba(244,248,255,${bgA.toFixed(3)}) 0%, rgba(232,239,252,${bgA.toFixed(3)}) 100%)`;
+
+          const integrating = elapsed < 0.92;
           const snapGlobal = Math.max(0, Math.min(1, (elapsed - snapStart) / snapWindow));
+          const disintegrating = elapsed >= snapStart && snapGlobal < 1;
 
-          const holdIconA = elapsed < 0.78 ? 0 : elapsed < 0.98 ? (elapsed - 0.78) / 0.2 : elapsed < snapStart ? 1 : Math.max(0, 1 - (elapsed - snapStart) / 0.24);
-          if (holdIconA > 0.01 && imgLoaded) {
-            ctx.globalAlpha = holdIconA;
-            ctx.drawImage(icOff, iconLeft, iconTop);
-          }
-          const holdTextA = elapsed < 1.24 ? 0 : elapsed < 1.44 ? (elapsed - 1.24) / 0.2 : elapsed < snapStart ? 1 : Math.max(0, 1 - (elapsed - snapStart) / 0.22);
-          if (holdTextA > 0.01) {
-            ctx.globalAlpha = holdTextA;
-            ctx.drawImage(txOff, txLeft, txTop);
-          }
-          ctx.globalAlpha = 1;
-
-          for (let i = 0; i < particles.length; i++) {
-            const p = particles[i];
-            if (elapsed < snapStart) {
-              const rawT = p.kind === 'icon' ? iconT : textT;
-              if (rawT <= 0.001) continue;
-              const e = easeOutCubic(rawT);
-              const px = p.sx + (p.tx - p.sx) * e;
-              const py = p.sy + (p.ty - p.sy) * e;
-              const holdFade = p.kind === 'icon' ? holdIconA : holdTextA;
-              const a = Math.min(1, rawT * 1.15) * (1 - holdFade * 0.58);
-              if (a < 0.03) continue;
-              const sz = p.size * (0.7 + 0.3 * e);
-              ctx.fillStyle = `rgba(${p.r},${p.g},${p.b},${a.toFixed(3)})`;
-              ctx.fillRect(px - sz / 2, py - sz / 2, sz, sz);
-            } else {
-              const localT = Math.max(0, Math.min(1, (snapGlobal - p.delay) / 0.55));
-              if (localT >= 1) continue;
-              const e = easeInCubic(localT);
-              const px = p.tx + p.dx * e;
-              const py = p.ty + p.dy * e;
-              const a = Math.max(0, 1 - localT * localT);
-              const sz = Math.max(0.7, p.size * (1 - localT * 0.65));
-              const rr = Math.round(p.r + (190 - p.r) * e * 0.35);
-              const gg = Math.round(p.g + (180 - p.g) * e * 0.35);
-              const bb = Math.round(p.b + (168 - p.b) * e * 0.35);
-              ctx.fillStyle = `rgba(${rr},${gg},${bb},${a.toFixed(3)})`;
-              ctx.fillRect(px - sz / 2, py - sz / 2, sz, sz);
+          if (integrating || disintegrating) {
+            for (let i = 0; i < particles.length; i++) {
+              const p = particles[i];
+              if (integrating) {
+                const rawT = p.kind === 'icon'
+                  ? Math.max(0, Math.min(1, elapsed / 0.88))
+                  : Math.max(0, Math.min(1, (elapsed - 0.78) / 0.48));
+                if (rawT <= 0.001) continue;
+                const e = easeOutCubic(rawT);
+                const px = p.sx + (p.tx - p.sx) * e;
+                const py = p.sy + (p.ty - p.sy) * e;
+                const fadeOut = rawT > 0.62 ? 1 - ((rawT - 0.62) / 0.38) : 1;
+                const a = Math.min(1, rawT * 1.4) * Math.max(0, fadeOut);
+                if (a < 0.03) continue;
+                const sz = p.size * (0.75 + 0.25 * e);
+                ctx.fillStyle = `rgba(${p.r},${p.g},${p.b},${a.toFixed(3)})`;
+                ctx.beginPath();
+                ctx.arc(px, py, sz * 0.6, 0, Math.PI * 2);
+                ctx.fill();
+              } else {
+                const localT = Math.max(0, Math.min(1, (snapGlobal - p.delay) / 0.56));
+                if (localT >= 1) continue;
+                const e = easeInCubic(localT);
+                const px = p.tx + p.dx * e;
+                const py = p.ty + p.dy * e;
+                const a = Math.max(0, 1 - localT * localT);
+                const sz = Math.max(0.65, p.size * (1 - localT * 0.62));
+                const rr = Math.round(p.r + (188 - p.r) * e * 0.34);
+                const gg = Math.round(p.g + (178 - p.g) * e * 0.34);
+                const bb = Math.round(p.b + (166 - p.b) * e * 0.34);
+                ctx.fillStyle = `rgba(${rr},${gg},${bb},${a.toFixed(3)})`;
+                ctx.beginPath();
+                ctx.arc(px, py, sz * 0.6, 0, Math.PI * 2);
+                ctx.fill();
+              }
             }
           }
 
@@ -1232,8 +1237,11 @@
         requestAnimationFrame(frame);
       }
 
-      iconImg.onload = () => startWithIcon(true);
-      iconImg.onerror = () => startWithIcon(false);
+      if (iconEl.complete && iconEl.naturalWidth > 0) startSplash();
+      else {
+        iconEl.onload = startSplash;
+        iconEl.onerror = startSplash;
+      }
     })();
   </script>
 </body>
