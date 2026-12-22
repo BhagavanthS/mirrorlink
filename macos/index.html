@@ -5,32 +5,35 @@
   <title>MirrorLink</title>
   <style>
     :root {
-      --bg: rgba(242, 244, 248, 0.52);
-      --glass: rgba(255, 255, 255, 0.56);
-      --glass-strong: rgba(255, 255, 255, 0.80);
-      --border: rgba(255, 255, 255, 0.82);
-      --hairline: rgba(15, 23, 42, 0.08);
-      --text: #141416;
-      --muted: rgba(20, 20, 22, 0.56);
+      --bg: rgba(242, 246, 255, 0.46);
+      --glass: linear-gradient(165deg, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0.42) 100%);
+      --glass-strong: linear-gradient(180deg, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.68) 100%);
+      --border: rgba(255, 255, 255, 0.9);
+      --border-rim: rgba(255, 255, 255, 0.52);
+      --hairline: rgba(15, 23, 42, 0.075);
+      --text: #111318;
+      --muted: rgba(17, 19, 24, 0.58);
       --accent: #0a84ff;
-      --accent-soft: rgba(10, 132, 255, 0.14);
+      --accent-soft: rgba(10, 132, 255, 0.16);
       --green: #30d158;
-      --shadow: 0 12px 34px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.92);
-      --pill-shadow: 0 4px 14px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+      --shadow: 0 18px 44px rgba(15, 23, 42, 0.11), 0 1px 2px rgba(15, 23, 42, 0.06), inset 0 1.5px 0 rgba(255, 255, 255, 0.96), inset 0 -1px 0 rgba(255, 255, 255, 0.45);
+      --pill-shadow: 0 6px 18px rgba(15, 23, 42, 0.09), 0 1px 2px rgba(15, 23, 42, 0.05), inset 0 1.5px 0 rgba(255, 255, 255, 0.96), inset 0 -1px 0 rgba(255, 255, 255, 0.35);
+      --spring: cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: rgba(16, 18, 24, 0.58);
-        --glass: rgba(34, 38, 48, 0.56);
-        --glass-strong: rgba(48, 52, 64, 0.74);
-        --border: rgba(255, 255, 255, 0.16);
-        --hairline: rgba(255, 255, 255, 0.08);
-        --text: #f5f5f7;
-        --muted: rgba(245, 245, 247, 0.62);
-        --accent-soft: rgba(10, 132, 255, 0.24);
-        --shadow: 0 16px 40px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.18);
-        --pill-shadow: 0 6px 18px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+        --bg: rgba(12, 15, 22, 0.52);
+        --glass: linear-gradient(165deg, rgba(46, 52, 68, 0.58) 0%, rgba(28, 32, 44, 0.46) 100%);
+        --glass-strong: linear-gradient(180deg, rgba(64, 70, 88, 0.72) 0%, rgba(42, 46, 60, 0.62) 100%);
+        --border: rgba(255, 255, 255, 0.24);
+        --border-rim: rgba(255, 255, 255, 0.11);
+        --hairline: rgba(255, 255, 255, 0.085);
+        --text: #f6f7fb;
+        --muted: rgba(246, 247, 251, 0.64);
+        --accent-soft: rgba(10, 132, 255, 0.28);
+        --shadow: 0 22px 52px rgba(0, 0, 0, 0.48), 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 1.5px 0 rgba(255, 255, 255, 0.28), inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+        --pill-shadow: 0 8px 22px rgba(0, 0, 0, 0.38), inset 0 1.5px 0 rgba(255, 255, 255, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.08);
       }
     }
 
@@ -45,9 +48,10 @@
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif;
       color: var(--text);
       background:
-        radial-gradient(circle at 12% 8%, rgba(10, 132, 255, 0.22), transparent 46%),
-        radial-gradient(circle at 90% 14%, rgba(94, 92, 230, 0.18), transparent 44%),
-        radial-gradient(circle at 50% 96%, rgba(48, 209, 88, 0.14), transparent 50%),
+        radial-gradient(circle at 10% 6%, rgba(10, 132, 255, 0.28), transparent 48%),
+        radial-gradient(circle at 92% 14%, rgba(94, 92, 230, 0.24), transparent 46%),
+        radial-gradient(circle at 18% 88%, rgba(100, 210, 255, 0.18), transparent 44%),
+        radial-gradient(circle at 68% 96%, rgba(48, 209, 88, 0.18), transparent 52%),
         var(--bg);
       user-select: none;
     }
@@ -79,7 +83,7 @@
       border-radius: 999px;
       background: var(--glass-strong);
       border: 1px solid var(--border);
-      backdrop-filter: blur(24px) saturate(180%);
+      backdrop-filter: blur(42px) saturate(215%); -webkit-backdrop-filter: blur(42px) saturate(215%);
       box-shadow: var(--pill-shadow);
       font-size: 11px;
       font-weight: 500;
@@ -105,7 +109,7 @@
       border-radius: 999px;
       background: var(--glass);
       border: 1px solid var(--border);
-      backdrop-filter: blur(24px) saturate(180%);
+      backdrop-filter: blur(42px) saturate(215%); -webkit-backdrop-filter: blur(42px) saturate(215%);
       box-shadow: var(--pill-shadow);
       flex-shrink: 0;
     }
@@ -192,7 +196,7 @@
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
-      transition: transform 0.12s ease;
+      transition: transform 0.22s var(--spring), box-shadow 0.22s var(--spring), background 0.22s var(--spring);
     }
     .btn-primary:active, .btn-secondary:active, .nav-btn:active { transform: scale(0.96); }
 
@@ -222,9 +226,9 @@
     .glass-card {
       background: var(--glass);
       border: 1px solid var(--border);
-      border-radius: 22px;
+      border-radius: 26px;
       padding: 15px;
-      backdrop-filter: blur(30px) saturate(190%);
+      backdrop-filter: blur(44px) saturate(220%); -webkit-backdrop-filter: blur(44px) saturate(220%);
       box-shadow: var(--shadow);
     }
 
@@ -406,7 +410,7 @@
       border-radius: 999px;
       background: var(--glass-strong);
       border: 1px solid var(--border);
-      backdrop-filter: blur(28px) saturate(190%);
+      backdrop-filter: blur(42px) saturate(215%); -webkit-backdrop-filter: blur(42px) saturate(215%);
       box-shadow: var(--pill-shadow);
     }
     body.mirror-fs .fs-nav-cluster {
