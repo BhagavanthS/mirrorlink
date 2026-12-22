@@ -19,6 +19,41 @@ let phoneSocket = null;
 let lastClipboard = '';
 let clipboardTimer = null;
 let inputHelper = null;
+let screenOffProc = null;
+let phoneOnWifi = false;
+let phoneWirelessDebug = false;
+const SCRCPY_BIN = fs.existsSync('/opt/homebrew/bin/scrcpy') ? '/opt/homebrew/bin/scrcpy' : 'scrcpy';
+const ADB_BIN = fs.existsSync('/opt/homebrew/bin/adb') ? '/opt/homebrew/bin/adb' : 'adb';
+
+function stopHeadlessScreenOff() {
+  if (screenOffProc) {
+    try { screenOffProc.kill('SIGTERM'); } catch (_) {}
+    screenOffProc = null;
+  }
+}
+
+function startHeadlessScreenOff() {
+  if (!phoneOnWifi || !phoneWirelessDebug || screenOffProc) return;
+  execFile(ADB_BIN, ['devices'], (err, stdout) => {
+    if (err || !stdout) return;
+    const hasDevice = stdout.split('\n').some((line) => /\tdevice$/.test(line.trim()));
+    if (!hasDevice || screenOffProc) return;
+    try {
+      const proc = spawn(SCRCPY_BIN, [
+        '--no-video',
+        '--no-audio',
+        '--no-window',
+        '--turn-screen-off',
+        '--stay-awake'
+      ], { stdio: 'ignore' });
+      screenOffProc = proc;
+      proc.on('error', () => { if (screenOffProc === proc) screenOffProc = null; });
+      proc.on('exit', () => { if (screenOffProc === proc) screenOffProc = null; });
+    } catch (_) {
+      screenOffProc = null;
+    }
+  });
+}
 
 function ensureReceivedDir() {
   if (!fs.existsSync(RECEIVED_DIR)) {
@@ -249,9 +284,13 @@ function startBridgeServer() {
       try {
         const msg = JSON.parse(raw.toString());
         if (msg.type === 'hello') {
+          phoneOnWifi = Boolean(msg.onWifi);
+          phoneWirelessDebug = Boolean(msg.wirelessDebugEnabled);
           sendToUI('phone-info', {
             model: msg.model || 'Android Phone',
-            controlEnabled: Boolean(msg.controlEnabled)
+            controlEnabled: Boolean(msg.controlEnabled),
+            onWifi: phoneOnWifi,
+            wirelessDebugEnabled: phoneWirelessDebug
           });
         } else if (msg.type === 'notification') {
           const title = msg.app ? `${msg.app}: ${msg.title || ''}` : (msg.title || 'Phone');
@@ -291,7 +330,10 @@ function startBridgeServer() {
             sendToPhone({ type: 'file_sent_ack', name: msg.name || 'file', ok: false, error: err.message });
           }
         } else if (msg.type === 'cast_state') {
-          sendToUI('cast-state', { casting: Boolean(msg.casting) });
+          const casting = Boolean(msg.casting);
+          if (casting && phoneOnWifi && phoneWirelessDebug) startHeadlessScreenOff();
+          else if (!casting) stopHeadlessScreenOff();
+          sendToUI('cast-state', { casting });
         } else if (msg.type === 'mac_control') {
           handleMacControl(msg);
         }
@@ -299,7 +341,12 @@ function startBridgeServer() {
     });
 
     ws.on('close', () => {
-      if (phoneSocket === ws) phoneSocket = null;
+      stopHeadlessScreenOff();
+      if (phoneSocket === ws) {
+        phoneSocket = null;
+        phoneOnWifi = false;
+        phoneWirelessDebug = false;
+      }
       sendToUI('phone-status', { connected: false });
       sendToUI('cast-state', { casting: false });
     });
@@ -423,6 +470,7 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   if (clipboardTimer) clearInterval(clipboardTimer);
+  stopHeadlessScreenOff();
   if (inputHelper) inputHelper.kill();
   if (udpServer) udpServer.close();
   if (wss) wss.close();

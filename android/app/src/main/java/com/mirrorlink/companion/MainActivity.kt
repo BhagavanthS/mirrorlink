@@ -506,6 +506,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (BridgeService.isConnectedToWifiClient(this)) {
+            BridgeService.tryAutoEnableWirelessDebugging(this)
+        }
         updatePermissionBadges()
         updateSelectedAppsLabel()
     }

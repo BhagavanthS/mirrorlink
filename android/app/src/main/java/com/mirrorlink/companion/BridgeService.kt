@@ -25,6 +25,8 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioPlaybackCaptureConfiguration
 import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.media.AudioRecord
 import android.media.ImageReader
 import android.os.PowerManager
@@ -98,6 +100,40 @@ class BridgeService : Service() {
         var onCastStopped: (() -> Unit)? = null
 
         fun isConnected(): Boolean = activeSocket != null
+
+        fun isConnectedToWifiClient(context: Context): Boolean {
+            return try {
+                val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                val net = cm.activeNetwork ?: return false
+                val caps = cm.getNetworkCapabilities(net) ?: return false
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        fun isWirelessDebugEnabled(context: Context): Boolean {
+            return try {
+                Settings.Global.getInt(context.contentResolver, "adb_wifi_enabled", 0) == 1
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        fun tryAutoEnableWirelessDebugging(context: Context): Boolean {
+            if (!isConnectedToWifiClient(context)) return false
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_SECURE_SETTINGS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                return false
+            }
+            return try {
+                Settings.Global.putInt(context.contentResolver, "adb_wifi_enabled", 1)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
 
         fun sendJson(obj: JSONObject): Boolean {
             val ws = activeSocket ?: return false
@@ -219,10 +255,16 @@ class BridgeService : Service() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 updateConnected(true)
                 updateStatus("Connected to Mac ($currentIp)")
+                val onWifi = isConnectedToWifiClient(this@BridgeService)
+                if (onWifi) {
+                    tryAutoEnableWirelessDebugging(this@BridgeService)
+                }
                 sendJson(JSONObject().apply {
                     put("type", "hello")
                     put("model", "${Build.MANUFACTURER} ${Build.MODEL}")
                     put("controlEnabled", MirrorAccessibilityService.instance != null)
+                    put("onWifi", onWifi)
+                    put("wirelessDebugEnabled", isWirelessDebugEnabled(this@BridgeService))
                 })
                 sendBatteryNow()
             }
