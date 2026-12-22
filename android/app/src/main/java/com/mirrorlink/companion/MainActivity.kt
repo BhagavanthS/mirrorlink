@@ -129,6 +129,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        findViewById<DustSplashView>(R.id.dustSplashView).start()
 
         val neededPerms = mutableListOf<String>()
         if (Build.VERSION.SDK_INT >= 33 &&

@@ -1031,5 +1031,210 @@
     });
 
   </script>
+
+  <canvas id="dustSplashCanvas" style="position:fixed;inset:0;width:100vw;height:100vh;z-index:9999;cursor:pointer;"></canvas>
+  <script>
+    (function runThanosSplash() {
+      const canvas = document.getElementById('dustSplashCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const isDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+
+      const W = window.innerWidth;
+      const H = window.innerHeight;
+      canvas.width = Math.round(W * dpr);
+      canvas.height = Math.round(H * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      let finished = false;
+      const done = () => {
+        if (finished) return;
+        finished = true;
+        canvas.remove();
+      };
+      canvas.addEventListener('click', done);
+
+      const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+      const easeInCubic = (t) => t * t * t;
+
+      const iconImg = new Image();
+      iconImg.src = 'icon.png';
+
+      function startWithIcon(imgLoaded) {
+        const iconSize = Math.max(118, Math.min(168, Math.min(W, H) * 0.27));
+        const cx = W / 2;
+        const iconCy = H * 0.43;
+        const iconLeft = cx - iconSize / 2;
+        const iconTop = iconCy - iconSize / 2;
+
+        // Sample icon pixels
+        const particles = [];
+        const icOff = document.createElement('canvas');
+        icOff.width = Math.round(iconSize);
+        icOff.height = Math.round(iconSize);
+        const icCtx = icOff.getContext('2d');
+        if (imgLoaded) {
+          icCtx.drawImage(iconImg, 0, 0, icOff.width, icOff.height);
+        } else {
+          icCtx.fillStyle = '#0a84ff';
+          icCtx.fillRect(10, 10, icOff.width - 20, icOff.height - 20);
+        }
+        const icData = icCtx.getImageData(0, 0, icOff.width, icOff.height).data;
+        const icStep = Math.max(3, Math.floor(icOff.width / 42));
+        for (let y = 0; y < icOff.height; y += icStep) {
+          for (let x = 0; x < icOff.width; x += icStep) {
+            const idx = (y * icOff.width + x) * 4;
+            const a = icData[idx + 3];
+            if (a > 65) {
+              const angle = Math.random() * Math.PI * 2;
+              const dist = 70 + Math.random() * 190;
+              particles.push({
+                kind: 'icon',
+                tx: iconLeft + x,
+                ty: iconTop + y,
+                sx: iconLeft + x + Math.cos(angle) * dist,
+                sy: iconTop + y + Math.sin(angle) * dist,
+                r: icData[idx],
+                g: icData[idx + 1],
+                b: icData[idx + 2],
+                size: 1.7 + Math.random() * 1.5,
+                dx: 100 + Math.random() * 230,
+                dy: -(70 + Math.random() * 160),
+                delay: 0
+              });
+            }
+          }
+        }
+
+        // Sample "MirrorLink" + "by Bhagavanth S" text pixels
+        const titleColor = isDark ? '#f5f7fc' : '#111827';
+        const subColor = isDark ? 'rgba(245,247,252,0.78)' : 'rgba(17,24,39,0.76)';
+        const txOff = document.createElement('canvas');
+        txOff.width = Math.round(Math.min(W - 40, 420));
+        txOff.height = 96;
+        const txCtx = txOff.getContext('2d');
+        txCtx.textAlign = 'center';
+        txCtx.textBaseline = 'middle';
+        txCtx.font = '700 38px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+        txCtx.fillStyle = titleColor;
+        txCtx.fillText('MirrorLink', txOff.width / 2, 32);
+        txCtx.font = '500 15px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif';
+        txCtx.fillStyle = subColor;
+        txCtx.fillText('by Bhagavanth S', txOff.width / 2, 68);
+
+        const txLeft = cx - txOff.width / 2;
+        const txTop = iconTop + iconSize + 10;
+        const txData = txCtx.getImageData(0, 0, txOff.width, txOff.height).data;
+        const txStep = 2;
+        for (let y = 0; y < txOff.height; y += txStep) {
+          for (let x = 0; x < txOff.width; x += txStep) {
+            const idx = (y * txOff.width + x) * 4;
+            const a = txData[idx + 3];
+            if (a > 75) {
+              const angle = Math.random() * Math.PI * 2;
+              const dist = 32 + Math.random() * 105;
+              particles.push({
+                kind: 'text',
+                tx: txLeft + x,
+                ty: txTop + y,
+                sx: txLeft + x + Math.cos(angle) * dist,
+                sy: txTop + y + Math.sin(angle) * dist + 38,
+                r: txData[idx],
+                g: txData[idx + 1],
+                b: txData[idx + 2],
+                size: 1.2 + Math.random() * 1.1,
+                dx: 85 + Math.random() * 210,
+                dy: -(65 + Math.random() * 155),
+                delay: 0
+              });
+            }
+          }
+        }
+
+        // Compute diagonal Thanos Snap wave delays (top-right sweeping down-left)
+        const minX = Math.min(iconLeft, txLeft);
+        const spanX = Math.max(1, Math.max(iconLeft + iconSize, txLeft + txOff.width) - minX);
+        const minY = iconTop;
+        const spanY = Math.max(1, (txTop + txOff.height) - minY);
+        for (const p of particles) {
+          const nx = Math.max(0, Math.min(1, (p.tx - minX) / spanX));
+          const ny = Math.max(0, Math.min(1, (p.ty - minY) / spanY));
+          p.delay = Math.max(0, Math.min(0.76, (1 - nx) * 0.42 + ny * 0.24 + Math.random() * 0.14));
+        }
+
+        const t0 = performance.now();
+        const snapStart = 1.85;
+        const snapWindow = 1.05;
+        const totalDur = 2.95;
+
+        function frame(now) {
+          if (finished) return;
+          const elapsed = (now - t0) / 1000;
+          if (elapsed >= totalDur) { done(); return; }
+
+          ctx.clearRect(0, 0, W, H);
+
+          const bgAlpha = elapsed < 2.0 ? 0.96 : 0.96 * (1 - easeInCubic(Math.min(1, (elapsed - 2.0) / 0.9)));
+          ctx.fillStyle = isDark
+            ? `rgba(14, 18, 28, ${bgAlpha.toFixed(3)})`
+            : `rgba(238, 243, 252, ${bgAlpha.toFixed(3)})`;
+          ctx.fillRect(0, 0, W, H);
+
+          const iconT = Math.max(0, Math.min(1, elapsed / 0.92));
+          const textT = Math.max(0, Math.min(1, (elapsed - 0.78) / 0.62));
+          const snapGlobal = Math.max(0, Math.min(1, (elapsed - snapStart) / snapWindow));
+
+          const holdIconA = elapsed < 0.78 ? 0 : elapsed < 0.98 ? (elapsed - 0.78) / 0.2 : elapsed < snapStart ? 1 : Math.max(0, 1 - (elapsed - snapStart) / 0.24);
+          if (holdIconA > 0.01 && imgLoaded) {
+            ctx.globalAlpha = holdIconA;
+            ctx.drawImage(icOff, iconLeft, iconTop);
+          }
+          const holdTextA = elapsed < 1.24 ? 0 : elapsed < 1.44 ? (elapsed - 1.24) / 0.2 : elapsed < snapStart ? 1 : Math.max(0, 1 - (elapsed - snapStart) / 0.22);
+          if (holdTextA > 0.01) {
+            ctx.globalAlpha = holdTextA;
+            ctx.drawImage(txOff, txLeft, txTop);
+          }
+          ctx.globalAlpha = 1;
+
+          for (let i = 0; i < particles.length; i++) {
+            const p = particles[i];
+            if (elapsed < snapStart) {
+              const rawT = p.kind === 'icon' ? iconT : textT;
+              if (rawT <= 0.001) continue;
+              const e = easeOutCubic(rawT);
+              const px = p.sx + (p.tx - p.sx) * e;
+              const py = p.sy + (p.ty - p.sy) * e;
+              const holdFade = p.kind === 'icon' ? holdIconA : holdTextA;
+              const a = Math.min(1, rawT * 1.15) * (1 - holdFade * 0.58);
+              if (a < 0.03) continue;
+              const sz = p.size * (0.7 + 0.3 * e);
+              ctx.fillStyle = `rgba(${p.r},${p.g},${p.b},${a.toFixed(3)})`;
+              ctx.fillRect(px - sz / 2, py - sz / 2, sz, sz);
+            } else {
+              const localT = Math.max(0, Math.min(1, (snapGlobal - p.delay) / 0.55));
+              if (localT >= 1) continue;
+              const e = easeInCubic(localT);
+              const px = p.tx + p.dx * e;
+              const py = p.ty + p.dy * e;
+              const a = Math.max(0, 1 - localT * localT);
+              const sz = Math.max(0.7, p.size * (1 - localT * 0.65));
+              const rr = Math.round(p.r + (190 - p.r) * e * 0.35);
+              const gg = Math.round(p.g + (180 - p.g) * e * 0.35);
+              const bb = Math.round(p.b + (168 - p.b) * e * 0.35);
+              ctx.fillStyle = `rgba(${rr},${gg},${bb},${a.toFixed(3)})`;
+              ctx.fillRect(px - sz / 2, py - sz / 2, sz, sz);
+            }
+          }
+
+          requestAnimationFrame(frame);
+        }
+        requestAnimationFrame(frame);
+      }
+
+      iconImg.onload = () => startWithIcon(true);
+      iconImg.onerror = () => startWithIcon(false);
+    })();
+  </script>
 </body>
 </html>

@@ -1779,4 +1779,11 @@ Double-tap to wake"
             android:textSize="12sp"
             android:gravity="center" />
     </FrameLayout>
+
+    <!-- THANOS SNAP DUST PARTICLE LAUNCH SPLASH -->
+    <com.mirrorlink.companion.DustSplashView
+        android:id="@+id/dustSplashView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:elevation="24dp" />
 </FrameLayout>
