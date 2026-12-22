@@ -70,6 +70,39 @@ class MirrorAccessibilityService : AccessibilityService() {
         dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
     }
 
+    fun performLongPress(normX: Float, normY: Float, durationMs: Long = 650L) {
+        val (w, h) = getRealScreenSize()
+        val x = normX.coerceIn(0f, 1f) * w
+        val y = normY.coerceIn(0f, 1f) * h
+        val path = Path().apply { moveTo(x, y) }
+        val dur = durationMs.coerceIn(450L, 1200L)
+        val stroke = GestureDescription.StrokeDescription(path, 0, dur)
+        dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+    }
+
+    fun performPinch(normX: Float, normY: Float, zoomIn: Boolean) {
+        val (w, h) = getRealScreenSize()
+        val cx = normX.coerceIn(0.15f, 0.85f) * w
+        val cy = normY.coerceIn(0.15f, 0.85f) * h
+        val spanNear = minOf(w, h) * 0.08f
+        val spanFar = minOf(w, h) * 0.24f
+        val startOffset = if (zoomIn) spanNear else spanFar
+        val endOffset = if (zoomIn) spanFar else spanNear
+
+        val p1 = Path().apply {
+            moveTo((cx - startOffset).coerceIn(20f, w - 20f), (cy - startOffset * 0.4f).coerceIn(20f, h - 20f))
+            lineTo((cx - endOffset).coerceIn(20f, w - 20f), (cy - endOffset * 0.4f).coerceIn(20f, h - 20f))
+        }
+        val p2 = Path().apply {
+            moveTo((cx + startOffset).coerceIn(20f, w - 20f), (cy + startOffset * 0.4f).coerceIn(20f, h - 20f))
+            lineTo((cx + endOffset).coerceIn(20f, w - 20f), (cy + endOffset * 0.4f).coerceIn(20f, h - 20f))
+        }
+        val builder = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(p1, 0, 260))
+            .addStroke(GestureDescription.StrokeDescription(p2, 0, 260))
+        dispatchGesture(builder.build(), null, null)
+    }
+
     fun performSwipe(x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Long) {
         val (w, h) = getRealScreenSize()
         val path = Path().apply {
@@ -80,6 +113,8 @@ class MirrorAccessibilityService : AccessibilityService() {
         val stroke = GestureDescription.StrokeDescription(path, 0, dur)
         dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
     }
+
+    fun openNotifications() = performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
 
     fun setSoftKeyboardHidden(hidden: Boolean) {
         mainHandler.post {

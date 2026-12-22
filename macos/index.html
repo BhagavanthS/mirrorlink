@@ -783,10 +783,27 @@
 
     let downPos = null;
     let downTime = 0;
+    let downButton = 0;
+
+    // Suppress Electron context menu so right-click / two-finger click controls Android cleanly
+    screenImg.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+    });
 
     screenImg.addEventListener('pointerdown', (e) => {
+      if (e.button === 3) {
+        e.preventDefault();
+        window.mirrorLink.sendControl({ action: 'back' });
+        return;
+      }
+      if (e.button === 4) {
+        e.preventDefault();
+        window.mirrorLink.sendControl({ action: 'recents' });
+        return;
+      }
       downPos = getExactImagePoint(e);
       downTime = Date.now();
+      downButton = e.button;
     });
 
     screenImg.addEventListener('pointerup', (e) => {
@@ -795,6 +812,20 @@
       if (!upPos) { downPos = null; return; }
       const dist = Math.hypot(upPos.x - downPos.x, upPos.y - downPos.y);
       const duration = Math.max(55, Math.min(600, Date.now() - downTime));
+
+      // Right-click / two-finger click -> Android long press (context menu)
+      if (downButton === 2) {
+        window.mirrorLink.sendControl({ action: 'long_press', x: upPos.x, y: upPos.y, duration: 650 });
+        downPos = null;
+        return;
+      }
+      // Middle-click / three-finger tap -> Android Home
+      if (downButton === 1) {
+        window.mirrorLink.sendControl({ action: 'home' });
+        downPos = null;
+        return;
+      }
+      // Left-click -> Tap or drag swipe
       if (dist < 0.02) {
         window.mirrorLink.sendControl({ action: 'tap', x: upPos.x, y: upPos.y });
       } else {
@@ -810,25 +841,60 @@
       downPos = null;
     });
 
-    let lastWheelMs = 0;
+    // Smooth, direction-locked MacBook trackpad wheel & pinch handler (prevents inertia scrambling)
+    let lastWheelDispatchMs = 0;
+    let lastPinchMs = 0;
+    let wheelAccX = 0;
+    let wheelAccY = 0;
+    let wheelResetTimer = null;
+
     screenImg.addEventListener('wheel', (e) => {
       e.preventDefault();
-      const now = Date.now();
-      if (now - lastWheelMs < 240) return;
       const p = getExactImagePoint(e);
       if (!p) return;
-      lastWheelMs = now;
-      if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
-        const mag = Math.max(0.05, Math.min(0.13, Math.abs(e.deltaY) / 900));
-        const dir = e.deltaY > 0 ? -1 : 1;
-        const y2 = Math.max(0.08, Math.min(0.92, p.y + dir * mag));
-        window.mirrorLink.sendControl({ action: 'swipe', x1: p.x, y1: p.y, x2: p.x, y2, duration: 360 });
-      } else {
-        const mag = Math.max(0.05, Math.min(0.15, Math.abs(e.deltaX) / 900));
-        const dir = e.deltaX > 0 ? -1 : 1;
-        const x2 = Math.max(0.08, Math.min(0.92, p.x + dir * mag));
-        window.mirrorLink.sendControl({ action: 'swipe', x1: p.x, y1: p.y, x2, y2: p.y, duration: 340 });
+      const now = Date.now();
+
+      // Trackpad two-finger pinch-to-zoom (Chromium sets ctrlKey=true on macOS pinch)
+      if (e.ctrlKey) {
+        if (now - lastPinchMs < 380 || Math.abs(e.deltaY) < 4) return;
+        lastPinchMs = now;
+        window.mirrorLink.sendControl({
+          action: 'pinch',
+          x: p.x,
+          y: p.y,
+          zoomIn: e.deltaY < 0
+        });
+        return;
       }
+
+      wheelAccX += e.deltaX;
+      wheelAccY += e.deltaY;
+      clearTimeout(wheelResetTimer);
+      wheelResetTimer = setTimeout(() => {
+        wheelAccX = 0;
+        wheelAccY = 0;
+      }, 180);
+
+      // Cooldown prevents trackpad momentum/inertia from firing rapid scrambled swipes
+      if (now - lastWheelDispatchMs < 340) return;
+      const absX = Math.abs(wheelAccX);
+      const absY = Math.abs(wheelAccY);
+      if (absX < 18 && absY < 18) return;
+
+      lastWheelDispatchMs = now;
+      if (absY >= absX) {
+        const mag = Math.max(0.11, Math.min(0.24, absY / 520));
+        const dir = wheelAccY > 0 ? -1 : 1;
+        const y2 = Math.max(0.08, Math.min(0.92, p.y + dir * mag));
+        window.mirrorLink.sendControl({ action: 'swipe', x1: p.x, y1: p.y, x2: p.x, y2, duration: 290 });
+      } else {
+        const mag = Math.max(0.14, Math.min(0.32, absX / 480));
+        const dir = wheelAccX > 0 ? -1 : 1;
+        const x2 = Math.max(0.08, Math.min(0.92, p.x + dir * mag));
+        window.mirrorLink.sendControl({ action: 'swipe', x1: p.x, y1: p.y, x2, y2: p.y, duration: 260 });
+      }
+      wheelAccX = 0;
+      wheelAccY = 0;
     }, { passive: false });
 
     document.getElementById('backBtn').onclick = () => window.mirrorLink.sendControl({ action: 'back' });

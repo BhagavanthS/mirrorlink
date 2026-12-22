@@ -397,6 +397,16 @@ class BridgeService : Service() {
         val acc = MirrorAccessibilityService.instance ?: return
         when (action) {
             "tap" -> acc.performTap(obj.optDouble("x", 0.5).toFloat(), obj.optDouble("y", 0.5).toFloat())
+            "long_press" -> acc.performLongPress(
+                obj.optDouble("x", 0.5).toFloat(),
+                obj.optDouble("y", 0.5).toFloat(),
+                obj.optLong("duration", 650L)
+            )
+            "pinch" -> acc.performPinch(
+                obj.optDouble("x", 0.5).toFloat(),
+                obj.optDouble("y", 0.5).toFloat(),
+                obj.optBoolean("zoomIn", true)
+            )
             "swipe" -> acc.performSwipe(
                 obj.optDouble("x1", 0.5).toFloat(),
                 obj.optDouble("y1", 0.5).toFloat(),
@@ -407,6 +417,7 @@ class BridgeService : Service() {
             "back" -> acc.pressBack()
             "home" -> acc.pressHome()
             "recents" -> acc.pressRecents()
+            "notifications" -> acc.openNotifications()
             "mac_kbd_mode" -> acc.setSoftKeyboardHidden(obj.optBoolean("on", false))
             "text" -> acc.inputText(obj.optString("text"))
             "key" -> when (obj.optString("key")) {
