@@ -63,22 +63,54 @@ class MirrorAccessibilityService : AccessibilityService() {
         dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
     }
 
-    private fun findEditableFocus(): AccessibilityNodeInfo? {
-        val root = rootInActiveWindow ?: return null
-        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-        if (focused != null && focused.isEditable) return focused
-        return findFirstEditable(root)
+    fun setSoftKeyboardHidden(hidden: Boolean) {
+        if (Build.VERSION.SDK_INT >= 24) {
+            try {
+                softKeyboardController.showMode = if (hidden) {
+                    SHOW_MODE_HIDDEN
+                } else {
+                    SHOW_MODE_AUTO
+                }
+            } catch (_: Exception) {}
+        }
     }
 
-    private fun findFirstEditable(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+    private fun findEditableFocus(): AccessibilityNodeInfo? {
+        val roots = mutableListOf<AccessibilityNodeInfo>()
+        rootInActiveWindow?.let { roots.add(it) }
+        if (Build.VERSION.SDK_INT >= 21) {
+            try {
+                windows?.forEach { w -> w.root?.let { if (!roots.contains(it)) roots.add(it) } }
+            } catch (_: Exception) {}
+        }
+        for (root in roots) {
+            val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            if (focused != null && focused.isEditable) return focused
+        }
+        for (root in roots) {
+            findFocusedEditable(root)?.let { return it }
+        }
+        for (root in roots) {
+            findVisibleEditable(root)?.let { return it }
+        }
+        return null
+    }
+
+    private fun findFocusedEditable(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
         if (node == null) return null
         if (node.isEditable && node.isFocused) return node
         for (i in 0 until node.childCount) {
-            val found = findFirstEditable(node.getChild(i))
-            if (found != null) return found
+            findFocusedEditable(node.getChild(i))?.let { return it }
         }
-        // Fallback: first visible editable field on screen
+        return null
+    }
+
+    private fun findVisibleEditable(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+        if (node == null) return null
         if (node.isEditable && node.isVisibleToUser) return node
+        for (i in 0 until node.childCount) {
+            findVisibleEditable(node.getChild(i))?.let { return it }
+        }
         return null
     }
 
@@ -94,7 +126,14 @@ class MirrorAccessibilityService : AccessibilityService() {
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, next)
         }
-        node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        val ok = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        if (!ok) {
+            try {
+                val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("MirrorLink", append))
+                node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+            } catch (_: Exception) {}
+        }
         val sel = Bundle().apply {
             putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, next.length)
             putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, next.length)

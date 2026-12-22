@@ -474,16 +474,12 @@
             <button class="btn-primary" id="reqCastBtn">Request Mirror</button>
           </div>
         </div>
-        <div id="quickTypeBar" style="display:none;gap:6px;width:100%;max-width:340px;align-items:center;">
-          <input id="quickTypeInput" type="text" placeholder="Type with Mac keyboard & press Enter…" style="flex:1;padding:7px 12px;border-radius:999px;border:1px solid var(--border);background:var(--glass-strong);color:var(--text);font-size:12px;outline:none;">
-          <button class="nav-btn" id="quickTypeSend">Send</button>
-        </div>
         <div class="nav-bar">
           <button class="nav-btn" id="backBtn">‹ Back</button>
           <button class="nav-btn" id="homeBtn">○ Home</button>
           <button class="nav-btn" id="recentsBtn">▢ Recents</button>
           <button class="nav-btn" id="dimPhoneBtn" title="Turn phone screen black while mirroring">🌑 Dim</button>
-          <button class="nav-btn" id="kbdToggleBtn" title="Type text to phone">⌨ Type</button>
+          <button class="nav-btn" id="kbdToggleBtn" title="Switch between Phone Keyboard (default) and direct Mac Keyboard">⌨ Phone Kbd</button>
           <button class="nav-btn" id="stopCastBtn">Stop</button>
         </div>
       </div>
@@ -632,6 +628,15 @@
       if (e.key === 'Escape') {
         if (document.body.classList.contains('mirror-fs')) toggleFs();
         else window.mirrorLink.sendControl({ action: 'back' });
+        return;
+      }
+      if (!macKbdMode) return;
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'v') {
+        e.preventDefault();
+        navigator.clipboard.readText().then((txt) => {
+          if (txt) window.mirrorLink.sendControl({ action: 'text', text: txt });
+        }).catch(() => {});
       } else if (e.key === 'Enter') {
         e.preventDefault();
         window.mirrorLink.sendControl({ action: 'key', key: 'enter' });
@@ -749,24 +754,15 @@
     document.getElementById('dimPhoneBtn').onclick = toggleDim;
     document.getElementById('fsDimBtn').onclick = toggleDim;
 
-    const quickTypeBar = document.getElementById('quickTypeBar');
-    const quickTypeInput = document.getElementById('quickTypeInput');
-    const sendQuickText = () => {
-      const txt = quickTypeInput.value;
-      if (txt) {
-        window.mirrorLink.sendControl({ action: 'text', text: txt });
-        quickTypeInput.value = '';
-      }
+    let macKbdMode = false;
+    const kbdToggleBtn = document.getElementById('kbdToggleBtn');
+    kbdToggleBtn.onclick = () => {
+      macKbdMode = !macKbdMode;
+      window.mirrorLink.sendControl({ action: 'mac_kbd_mode', on: macKbdMode });
+      kbdToggleBtn.textContent = macKbdMode ? '⌨ Mac Kbd: ON' : '⌨ Phone Kbd';
+      kbdToggleBtn.style.background = macKbdMode ? 'linear-gradient(180deg, #2d95ff 0%, #0071e3 100%)' : '';
+      kbdToggleBtn.style.color = macKbdMode ? '#ffffff' : '';
     };
-    document.getElementById('kbdToggleBtn').onclick = () => {
-      const show = quickTypeBar.style.display === 'none';
-      quickTypeBar.style.display = show ? 'flex' : 'none';
-      if (show) quickTypeInput.focus();
-    };
-    document.getElementById('quickTypeSend').onclick = sendQuickText;
-    quickTypeInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); sendQuickText(); }
-    });
     document.getElementById('openFolderBtn').onclick = () => window.mirrorLink.openReceivedFolder();
 
     const macCastChk = document.getElementById('macCastChk');
@@ -864,6 +860,10 @@
       if (!d.connected) {
         screenImg.style.display = 'none';
         placeholder.style.display = 'flex';
+        macKbdMode = false;
+        kbdToggleBtn.textContent = '⌨ Phone Kbd';
+        kbdToggleBtn.style.background = '';
+        kbdToggleBtn.style.color = '';
       }
     });
 

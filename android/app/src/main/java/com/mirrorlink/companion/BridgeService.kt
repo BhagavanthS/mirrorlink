@@ -394,6 +394,7 @@ class BridgeService : Service() {
             "back" -> acc.pressBack()
             "home" -> acc.pressHome()
             "recents" -> acc.pressRecents()
+            "mac_kbd_mode" -> acc.setSoftKeyboardHidden(obj.optBoolean("on", false))
             "text" -> acc.inputText(obj.optString("text"))
             "key" -> when (obj.optString("key")) {
                 "backspace" -> acc.pressBackspace()
