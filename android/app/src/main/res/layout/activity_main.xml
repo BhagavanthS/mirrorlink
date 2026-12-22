@@ -964,6 +964,131 @@
                 </LinearLayout>
             </LinearLayout>
 
+            <!-- PANEL 4: ABOUT & SETUP GUIDE -->
+            <LinearLayout
+                android:id="@+id/panelAbout"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/glass_card"
+                    android:elevation="6dp"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="6dp"
+                        android:text="CREATED BY"
+                        android:textColor="#77141416"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Bhagavanth S"
+                        android:textColor="#141416"
+                        android:textSize="18sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="MirrorLink v3.0 — built to bring seamless, pure Wi-Fi screen mirroring, audio routing, MacBook-style trackpad gestures, notifications, clipboard sync, and file transfer between any Android 14+ phone and Mac."
+                        android:textColor="#88141416"
+                        android:textSize="12sp"
+                        android:lineSpacingExtra="2dp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="GitHub: BhagavanthS / mirrorlink"
+                        android:textColor="#0071E3"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/glass_card"
+                    android:elevation="6dp"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="6dp"
+                        android:text="HOW IT WAS CREATED"
+                        android:textColor="#77141416"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="• Android (Kotlin): MediaProjection screen streaming, AudioPlaybackCapture (phone → Mac), AudioTrack (Mac → phone), AccessibilityService touch &amp; direct Mac keyboard mode, NotificationListenerService with per-app filtering, and Liquid Glass XML UI.
+• macOS (Electron + Node.js): WebSocket + UDP auto-discovery server, QR pairing, desktopCapturer screen &amp; system audio loopback, and stdlib CoreGraphics ctypes helper (mac_input.py) for low-latency trackpad gestures.
+• Hybrid Mode: Pure Wi-Fi everywhere (including Personal Hotspot); optional Wi-Fi-only headless scrcpy screen-off casting when WRITE_SECURE_SETTINGS is granted."
+                        android:textColor="#88141416"
+                        android:textSize="12sp"
+                        android:lineSpacingExtra="3dp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/glass_card"
+                    android:elevation="6dp"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="6dp"
+                        android:text="SETUP GUIDE — ANDROID (APK) &amp; MAC (DMG)"
+                        android:textColor="#77141416"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="1. Install APK (any Android 14+ phone)
+Download app-debug.apk from GitHub Releases (or install via USB: adb install -r app-debug.apk to keep Play Protect ON).
+
+2. Enable Phone Permissions (Sync tab)
+Turn on Mac Touch Control (Accessibility), Notification Access, and Allow Microphone for YouTube audio. Grant Modify system settings for hardware Dim/Wake.
+
+3. Install DMG (Apple Silicon Mac)
+Open MirrorLink-3.0.0-arm64.dmg, drag MirrorLink to Applications. If Gatekeeper blocks it once, run:
+xattr -cr /Applications/MirrorLink.app
+Then enable MirrorLink in System Settings → Privacy &amp; Security → Accessibility.
+
+4. Connect &amp; Use
+• Same Wi-Fi or Phone Hotspot: Open both apps and tap Auto-Find Mac or Scan QR.
+• Mac Mirror: Use View Mac Screen or ⤢ Half (top mirror + bottom trackpad with Mic, Keys, ⌫ Del &amp; ↵ Enter).
+• Typing on Phone: Defaults to ⌨ Phone Kbd; toggle ⌨ Mac Kbd: ON to hide the phone keyboard and type directly.
+• Optional Wi-Fi Screen-Off: Run once over USB:
+adb shell pm grant com.mirrorlink.companion android.permission.WRITE_SECURE_SETTINGS"
+                        android:textColor="#88141416"
+                        android:textSize="12sp"
+                        android:lineSpacingExtra="2dp" />
+                </LinearLayout>
+            </LinearLayout>
+
             <TextView
                 android:id="@+id/statusText"
                 android:layout_width="match_parent"
@@ -1037,7 +1162,19 @@
             android:text="Sync"
             android:textAllCaps="false"
             android:textColor="#66141416"
-            android:textSize="12sp" />
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/tabAbout"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@android:color/transparent"
+            android:stateListAnimator="@null"
+            android:text="About"
+            android:textAllCaps="false"
+            android:textColor="#66141416"
+            android:textSize="11sp" />
     </LinearLayout>
 
     <!-- FULL-SCREEN SIDEWAYS (16:9) TRACKPAD + SIDE CONTROLS -->

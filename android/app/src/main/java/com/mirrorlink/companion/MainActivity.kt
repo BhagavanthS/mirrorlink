@@ -157,19 +157,22 @@ class MainActivity : AppCompatActivity() {
         val panelMac = findViewById<View>(R.id.panelMac)
         val panelFiles = findViewById<View>(R.id.panelFiles)
         val panelSync = findViewById<View>(R.id.panelSync)
+        val panelAbout = findViewById<View>(R.id.panelAbout)
 
         val tabMirror = findViewById<Button>(R.id.tabMirror)
         val tabMac = findViewById<Button>(R.id.tabMac)
         val tabFiles = findViewById<Button>(R.id.tabFiles)
         val tabSync = findViewById<Button>(R.id.tabSync)
+        val tabAbout = findViewById<Button>(R.id.tabAbout)
 
         fun selectTab(active: Int) {
             panelMirror.visibility = if (active == 0) View.VISIBLE else View.GONE
             panelMac.visibility = if (active == 1) View.VISIBLE else View.GONE
             panelFiles.visibility = if (active == 2) View.VISIBLE else View.GONE
             panelSync.visibility = if (active == 3) View.VISIBLE else View.GONE
+            panelAbout.visibility = if (active == 4) View.VISIBLE else View.GONE
 
-            listOf(tabMirror, tabMac, tabFiles, tabSync).forEachIndexed { i, btn ->
+            listOf(tabMirror, tabMac, tabFiles, tabSync, tabAbout).forEachIndexed { i, btn ->
                 btn.setBackgroundResource(if (i == active) R.drawable.pill_primary else android.R.color.transparent)
                 btn.setTextColor(if (i == active) Color.WHITE else Color.parseColor("#66141416"))
             }
@@ -179,6 +182,7 @@ class MainActivity : AppCompatActivity() {
         tabMac.setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); selectTab(1) }
         tabFiles.setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); selectTab(2) }
         tabSync.setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); selectTab(3) }
+        tabAbout.setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); selectTab(4) }
         selectTab(0)
 
         BridgeService.onStatusChange = { msg -> statusText.text = msg }

@@ -100,7 +100,7 @@
 
     .segmented {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(5, 1fr);
       padding: 4px;
       border-radius: 999px;
       background: var(--glass);
@@ -462,6 +462,7 @@
       <button class="seg-btn" data-tab="files">Files</button>
       <button class="seg-btn" data-tab="ecosystem">Ecosystem</button>
       <button class="seg-btn" data-tab="activity">Activity</button>
+      <button class="seg-btn" data-tab="about">About</button>
     </div>
 
     <div class="panel active" id="tab-mirror">
@@ -566,6 +567,37 @@
       <div class="glass-card">
         <div class="section-label">Universal Clipboard</div>
         <div class="muted" id="clipStatus">Waiting for clipboard sync...</div>
+      </div>
+    </div>
+
+    <div class="panel" id="tab-about">
+      <div class="glass-card">
+        <div class="section-label">Created By</div>
+        <div style="font-size:18px;font-weight:700;">Bhagavanth S</div>
+        <div class="muted" style="margin-top:6px;line-height:1.5;font-size:12px;">
+          MirrorLink v3.0 brings seamless, pure Wi-Fi screen mirroring, bidirectional audio, MacBook-style trackpad gestures, notifications, clipboard sync, and file transfer between any Android 14+ phone and Mac.
+        </div>
+        <div style="margin-top:8px;font-size:12px;font-weight:600;color:var(--accent);">GitHub: BhagavanthS / mirrorlink</div>
+      </div>
+
+      <div class="glass-card">
+        <div class="section-label">How It Was Created</div>
+        <div class="muted" style="line-height:1.6;font-size:12px;">
+          <strong>Android (Kotlin):</strong> MediaProjection capture, AudioPlaybackCapture (phone → Mac), AudioTrack (Mac → phone), AccessibilityService touch &amp; direct Mac keyboard mode, NotificationListenerService with per-app filtering, and Liquid Glass UI.<br>
+          <strong>macOS (Electron + Node.js):</strong> WebSocket &amp; UDP auto-discovery server, QR pairing, desktopCapturer screen &amp; system audio loopback, and stdlib CoreGraphics ctypes helper (<code>mac_input.py</code>) for low-latency trackpad gestures.<br>
+          <strong>Hybrid Mode:</strong> Pure Wi-Fi everywhere (including Personal Hotspot); optional Wi-Fi-only headless <code>scrcpy</code> screen-off casting when <code>WRITE_SECURE_SETTINGS</code> is granted.
+        </div>
+      </div>
+
+      <div class="glass-card">
+        <div class="section-label">Setup Guide — Mac (DMG) &amp; Android (APK)</div>
+        <div class="muted" style="line-height:1.6;font-size:12px;">
+          <strong>1. Install Mac DMG:</strong> Drag MirrorLink into <strong>Applications</strong>. If Gatekeeper blocks it once, run <code>xattr -cr /Applications/MirrorLink.app</code>, then enable MirrorLink in <strong>System Settings → Privacy &amp; Security → Accessibility</strong>.<br>
+          <strong>2. Install Android APK (14+):</strong> Download <code>app-debug.apk</code> from Releases (or run <code>adb install -r app-debug.apk</code> over USB to keep Play Protect ON).<br>
+          <strong>3. Phone Permissions (Sync tab):</strong> Enable <strong>Mac Touch Control</strong> (Accessibility), <strong>Notification Access</strong>, <strong>Microphone</strong> (for YouTube audio), and <strong>Modify system settings</strong> (for hardware Dim/Wake).<br>
+          <strong>4. Pair &amp; Control:</strong> Connect on the same Wi-Fi or your phone's Hotspot, then scan the QR code. Use <strong>⌨ Phone Kbd</strong> / <strong>⌨ Mac Kbd: ON</strong> to switch between phone keyboard and direct Mac typing (no Send bar).<br>
+          <strong>5. Optional Wi-Fi Screen-Off:</strong> Run once over USB: <code>adb shell pm grant com.mirrorlink.companion android.permission.WRITE_SECURE_SETTINGS</code>
+        </div>
       </div>
     </div>
   </div>
