@@ -411,6 +411,9 @@ class BridgeService : Service() {
             "text" -> acc.inputText(obj.optString("text"))
             "key" -> when (obj.optString("key")) {
                 "backspace" -> acc.pressBackspace()
+                "forward_delete" -> acc.pressForwardDelete()
+                "arrow_left", "arrow_right", "arrow_up", "arrow_down", "home", "end" -> acc.moveCursor(obj.optString("key"))
+                "select_all" -> acc.selectAll()
                 "enter" -> acc.pressEnter()
                 "escape" -> acc.pressBack()
             }

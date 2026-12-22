@@ -96,7 +96,6 @@ class MirrorAccessibilityService : AccessibilityService() {
     }
 
     private fun findEditableFocus(): AccessibilityNodeInfo? {
-        // 1. Check cached focused node first (fast + works even when IME is hidden)
         lastFocusedEditable?.let { cached ->
             try {
                 if (cached.refresh() && cached.isEditable && cached.isFocused) {
@@ -105,7 +104,6 @@ class MirrorAccessibilityService : AccessibilityService() {
             } catch (_: Exception) {}
         }
 
-        // 2. Scan active window + all interactive windows
         val roots = mutableListOf<AccessibilityNodeInfo>()
         try {
             rootInActiveWindow?.let { roots.add(it) }
@@ -158,35 +156,65 @@ class MirrorAccessibilityService : AccessibilityService() {
         return null
     }
 
-    fun inputText(append: String) {
-        if (append.isEmpty()) return
+    /**
+     * Reads the real text inside an editable node, returning "" if the node is
+     * currently showing placeholder/hint text (even on apps where isShowingHintText
+     * falsely returns false).
+     */
+    private fun getCleanEditableText(node: AccessibilityNodeInfo): String {
+        if (Build.VERSION.SDK_INT >= 26 && node.isShowingHintText) return ""
+        val raw = node.text?.toString() ?: return ""
+        if (raw.isEmpty()) return ""
+        if (Build.VERSION.SDK_INT >= 26) {
+            val hint = node.hintText?.toString() ?: ""
+            if (hint.isNotEmpty() && raw == hint) return ""
+        }
+        return raw
+    }
+
+    private fun getSelectionRange(node: AccessibilityNodeInfo, textLen: Int): Pair<Int, Int> {
+        val rawStart = node.textSelectionStart
+        val rawEnd = node.textSelectionEnd
+        if (rawStart < 0 || rawEnd < 0) return Pair(textLen, textLen)
+        val a = rawStart.coerceIn(0, textLen)
+        val b = rawEnd.coerceIn(0, textLen)
+        return Pair(minOf(a, b), maxOf(a, b))
+    }
+
+    private fun setSelection(node: AccessibilityNodeInfo, start: Int, end: Int = start) {
+        val sel = Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, start)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, end)
+        }
+        node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, sel)
+    }
+
+    private fun commitText(node: AccessibilityNodeInfo, text: String, cursor: Int, fallbackPaste: String? = null) {
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+        }
+        val ok = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        if (ok) {
+            setSelection(node, cursor.coerceIn(0, text.length))
+        } else if (!fallbackPaste.isNullOrEmpty()) {
+            try {
+                val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("MirrorLink", fallbackPaste))
+                node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun inputText(insert: String) {
+        if (insert.isEmpty()) return
         mainHandler.post {
             val node = findEditableFocus() ?: return@post
             try { node.refresh() } catch (_: Exception) {}
-            val current = if (Build.VERSION.SDK_INT >= 26 && node.isShowingHintText) {
-                ""
-            } else {
-                node.text?.toString() ?: ""
-            }
-            val next = current + append
-            val args = Bundle().apply {
-                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, next)
-            }
-            val ok = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-            if (ok) {
-                val sel = Bundle().apply {
-                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, next.length)
-                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, next.length)
-                }
-                node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, sel)
-            } else {
-                // Reliable fallback for WebViews / custom inputs (Chrome, WhatsApp, Instagram)
-                try {
-                    val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-                    cm.setPrimaryClip(ClipData.newPlainText("MirrorLink", append))
-                    node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
-                } catch (_: Exception) {}
-            }
+            val current = getCleanEditableText(node)
+            val (selStart, selEnd) = getSelectionRange(node, current.length)
+            val next = current.substring(0, selStart) + insert + current.substring(selEnd)
+            val nextCursor = selStart + insert.length
+            commitText(node, next, nextCursor, fallbackPaste = insert)
         }
     }
 
@@ -194,23 +222,93 @@ class MirrorAccessibilityService : AccessibilityService() {
         mainHandler.post {
             val node = findEditableFocus() ?: return@post
             try { node.refresh() } catch (_: Exception) {}
-            val current = if (Build.VERSION.SDK_INT >= 26 && node.isShowingHintText) {
-                return@post
-            } else {
-                node.text?.toString() ?: ""
-            }
+            val current = getCleanEditableText(node)
             if (current.isEmpty()) return@post
-            val next = current.dropLast(1)
-            val args = Bundle().apply {
-                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, next)
+            val (selStart, selEnd) = getSelectionRange(node, current.length)
+            val (delStart, delEnd) = if (selStart != selEnd) {
+                Pair(selStart, selEnd)
+            } else if (selStart > 0) {
+                Pair(selStart - 1, selStart)
+            } else {
+                return@post
             }
-            val ok = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-            if (ok) {
-                val sel = Bundle().apply {
-                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, next.length)
-                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, next.length)
+            val next = current.substring(0, delStart) + current.substring(delEnd)
+            commitText(node, next, delStart)
+        }
+    }
+
+    fun pressForwardDelete() {
+        mainHandler.post {
+            val node = findEditableFocus() ?: return@post
+            try { node.refresh() } catch (_: Exception) {}
+            val current = getCleanEditableText(node)
+            if (current.isEmpty()) return@post
+            val (selStart, selEnd) = getSelectionRange(node, current.length)
+            val (delStart, delEnd) = if (selStart != selEnd) {
+                Pair(selStart, selEnd)
+            } else if (selEnd < current.length) {
+                Pair(selEnd, selEnd + 1)
+            } else {
+                return@post
+            }
+            val next = current.substring(0, delStart) + current.substring(delEnd)
+            commitText(node, next, delStart)
+        }
+    }
+
+    fun moveCursor(direction: String) {
+        mainHandler.post {
+            val node = findEditableFocus() ?: return@post
+            try { node.refresh() } catch (_: Exception) {}
+            val current = getCleanEditableText(node)
+            val len = current.length
+            val (selStart, selEnd) = getSelectionRange(node, len)
+
+            val target = when (direction) {
+                "arrow_left" -> if (selStart != selEnd) selStart else (selStart - 1).coerceAtLeast(0)
+                "arrow_right" -> if (selStart != selEnd) selEnd else (selEnd + 1).coerceAtMost(len)
+                "home" -> {
+                    val prevNl = current.lastIndexOf('\n', (selStart - 1).coerceAtLeast(0))
+                    if (prevNl >= 0 && selStart > 0) prevNl + 1 else 0
                 }
-                node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, sel)
+                "end" -> {
+                    val nextNl = current.indexOf('\n', selEnd)
+                    if (nextNl >= 0) nextNl else len
+                }
+                "arrow_up" -> {
+                    val curLineStart = if (selStart == 0) 0 else current.lastIndexOf('\n', selStart - 1) + 1
+                    val col = selStart - curLineStart
+                    if (curLineStart == 0) 0 else {
+                        val prevLineEnd = curLineStart - 1
+                        val prevLineStart = if (prevLineEnd == 0) 0 else current.lastIndexOf('\n', prevLineEnd - 1) + 1
+                        val prevLen = prevLineEnd - prevLineStart
+                        prevLineStart + col.coerceAtMost(prevLen)
+                    }
+                }
+                "arrow_down" -> {
+                    val curLineStart = if (selEnd == 0) 0 else current.lastIndexOf('\n', selEnd - 1) + 1
+                    val col = selEnd - curLineStart
+                    val curLineEnd = current.indexOf('\n', selEnd)
+                    if (curLineEnd < 0) len else {
+                        val nextLineStart = curLineEnd + 1
+                        val nextLineEnd = current.indexOf('\n', nextLineStart).let { if (it < 0) len else it }
+                        val nextLen = nextLineEnd - nextLineStart
+                        nextLineStart + col.coerceAtMost(nextLen)
+                    }
+                }
+                else -> return@post
+            }
+            setSelection(node, target)
+        }
+    }
+
+    fun selectAll() {
+        mainHandler.post {
+            val node = findEditableFocus() ?: return@post
+            try { node.refresh() } catch (_: Exception) {}
+            val current = getCleanEditableText(node)
+            if (current.isNotEmpty()) {
+                setSelection(node, 0, current.length)
             }
         }
     }

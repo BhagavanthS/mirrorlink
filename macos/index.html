@@ -378,43 +378,63 @@
     .notif-app { font-size: 11px; font-weight: 600; color: var(--accent); margin-bottom: 2px; }
     .muted { font-size: 11px; color: var(--muted); }
 
-    /* Mirror-only full screen presentation mode */
+    /* Mirror-only full screen mode — iPhone Mirroring style with controls outside the phone */
     body.mirror-fs .titlebar,
     body.mirror-fs .segmented,
     body.mirror-fs .nav-bar {
       display: none !important;
     }
     body.mirror-fs .container {
-      padding: 12px !important;
+      padding: 18px 24px !important;
+      align-items: center;
+      justify-content: center;
     }
     body.mirror-fs .panel {
       display: none !important;
     }
     body.mirror-fs #tab-mirror {
       display: flex !important;
+      width: 100%;
+      height: 100%;
       overflow: hidden;
+      align-items: center;
+      justify-content: center;
+    }
+    body.mirror-fs .phone-stage {
+      flex-direction: row !important;
+      align-items: center !important;
+      justify-content: center !important;
+      gap: 20px !important;
+      height: 100% !important;
+      width: 100% !important;
     }
     body.mirror-fs .phone-bezel {
-      height: 100% !important;
-      max-height: calc(100vh - 24px) !important;
+      height: calc(100vh - 36px) !important;
+      max-height: calc(100vh - 36px) !important;
+      max-width: calc(100vw - 180px) !important;
     }
     .fs-nav-cluster {
       display: none;
-      position: fixed;
-      top: 18px;
-      right: 18px;
-      z-index: 999;
-      align-items: center;
+      flex-direction: column;
+      align-items: stretch;
       gap: 6px;
-      padding: 6px;
-      border-radius: 999px;
+      padding: 10px 8px;
+      width: 124px;
+      border-radius: 24px;
       background: var(--glass-strong);
       border: 1px solid var(--border);
-      backdrop-filter: blur(42px) saturate(215%); -webkit-backdrop-filter: blur(42px) saturate(215%);
-      box-shadow: var(--pill-shadow);
+      backdrop-filter: blur(42px) saturate(215%);
+      -webkit-backdrop-filter: blur(42px) saturate(215%);
+      box-shadow: var(--shadow);
+      flex-shrink: 0;
     }
     body.mirror-fs .fs-nav-cluster {
       display: flex;
+    }
+    .fs-nav-cluster .fs-divider {
+      height: 1px;
+      background: var(--hairline);
+      margin: 2px 6px;
     }
     .fs-nav-cluster button {
       border: none;
@@ -422,30 +442,33 @@
       color: var(--text);
       font-size: 12px;
       font-weight: 600;
-      padding: 7px 12px;
-      border-radius: 999px;
+      padding: 9px 10px;
+      border-radius: 14px;
       cursor: pointer;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: transform 0.18s var(--spring), background 0.18s var(--spring), color 0.18s var(--spring);
     }
+    .fs-nav-cluster button:active { transform: scale(0.96); }
     .fs-nav-cluster button:hover {
       background: var(--accent-soft);
       color: var(--accent);
     }
+    .fs-nav-cluster button.is-on {
+      background: linear-gradient(180deg, #2d95ff 0%, #0071e3 100%);
+      color: #ffffff;
+    }
     .fs-nav-cluster .fs-exit {
-      background: rgba(255, 69, 58, 0.16);
+      background: rgba(255, 69, 58, 0.14);
       color: #ff453a;
+      justify-content: center;
     }
 
   </style>
 </head>
 <body>
-  <div class="fs-nav-cluster" id="fsNavCluster">
-    <button id="fsBackBtn" title="Back">‹ Back</button>
-    <button id="fsHomeBtn" title="Home">○ Home</button>
-    <button id="fsRecentsBtn" title="Recents">▢ Recents</button>
-    <button id="fsDimBtn" title="OLED Screen-Off Dim Mode">🌑 Dim</button>
-    <button id="fsExitBtn" class="fs-exit" title="Exit Full Screen (⌘F)">✕ Exit</button>
-  </div>
-
   <div class="titlebar">
     <div>
       <div class="title">MirrorLink</div>
@@ -478,6 +501,16 @@
             <span>Connect in MirrorLink on Android and tap <strong>Start Mirroring</strong>.</span>
             <button class="btn-primary" id="reqCastBtn">Request Mirror</button>
           </div>
+        </div>
+        <div class="fs-nav-cluster" id="fsNavCluster">
+          <button id="fsBackBtn" title="Back">‹ Back</button>
+          <button id="fsHomeBtn" title="Home">○ Home</button>
+          <button id="fsRecentsBtn" title="Recents">▢ Recents</button>
+          <div class="fs-divider"></div>
+          <button id="fsDimBtn" title="OLED Screen-Off Dim Mode">🌑 Dim</button>
+          <button id="fsKbdBtn" title="Toggle direct Mac Keyboard">⌨ Phone Kbd</button>
+          <div class="fs-divider"></div>
+          <button id="fsExitBtn" class="fs-exit" title="Exit Full Screen (⌘F)">✕ Exit</button>
         </div>
         <div class="nav-bar">
           <button class="nav-btn" id="backBtn">‹ Back</button>
@@ -668,11 +701,35 @@
       }
       if (!macKbdMode) return;
 
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'v') {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        window.mirrorLink.sendControl({ action: 'key', key: 'select_all' });
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'v') {
         e.preventDefault();
         navigator.clipboard.readText().then((txt) => {
           if (txt) window.mirrorLink.sendControl({ action: 'text', text: txt });
         }).catch(() => {});
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        window.mirrorLink.sendControl({ action: 'key', key: 'arrow_left' });
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        window.mirrorLink.sendControl({ action: 'key', key: 'arrow_right' });
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        window.mirrorLink.sendControl({ action: 'key', key: 'arrow_up' });
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        window.mirrorLink.sendControl({ action: 'key', key: 'arrow_down' });
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        window.mirrorLink.sendControl({ action: 'key', key: 'home' });
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        window.mirrorLink.sendControl({ action: 'key', key: 'end' });
+      } else if (e.key === 'Delete') {
+        e.preventDefault();
+        window.mirrorLink.sendControl({ action: 'key', key: 'forward_delete' });
       } else if (e.key === 'Enter') {
         e.preventDefault();
         window.mirrorLink.sendControl({ action: 'key', key: 'enter' });
@@ -792,14 +849,24 @@
 
     let macKbdMode = false;
     const kbdToggleBtn = document.getElementById('kbdToggleBtn');
-    kbdToggleBtn.onclick = () => {
-      macKbdMode = !macKbdMode;
-      window.mirrorLink.sendControl({ action: 'mac_kbd_mode', on: macKbdMode });
-      kbdToggleBtn.textContent = macKbdMode ? '⌨ Mac Kbd: ON' : '⌨ Phone Kbd';
+    const fsKbdBtn = document.getElementById('fsKbdBtn');
+    const syncKbdUi = () => {
+      const label = macKbdMode ? '⌨ Mac Kbd: ON' : '⌨ Phone Kbd';
+      kbdToggleBtn.textContent = label;
       kbdToggleBtn.style.background = macKbdMode ? 'linear-gradient(180deg, #2d95ff 0%, #0071e3 100%)' : '';
       kbdToggleBtn.style.color = macKbdMode ? '#ffffff' : '';
-      kbdToggleBtn.blur();
+      fsKbdBtn.textContent = macKbdMode ? '⌨ Mac: ON' : '⌨ Phone';
+      fsKbdBtn.classList.toggle('is-on', macKbdMode);
     };
+    const toggleMacKbd = () => {
+      macKbdMode = !macKbdMode;
+      window.mirrorLink.sendControl({ action: 'mac_kbd_mode', on: macKbdMode });
+      syncKbdUi();
+      kbdToggleBtn.blur();
+      fsKbdBtn.blur();
+    };
+    kbdToggleBtn.onclick = toggleMacKbd;
+    fsKbdBtn.onclick = toggleMacKbd;
     document.getElementById('openFolderBtn').onclick = () => window.mirrorLink.openReceivedFolder();
 
     const macCastChk = document.getElementById('macCastChk');
@@ -952,9 +1019,7 @@
         screenImg.style.display = 'none';
         placeholder.style.display = 'flex';
         macKbdMode = false;
-        kbdToggleBtn.textContent = '⌨ Phone Kbd';
-        kbdToggleBtn.style.background = '';
-        kbdToggleBtn.style.color = '';
+        syncKbdUi();
       }
     });
 
