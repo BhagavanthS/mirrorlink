@@ -6,6 +6,10 @@ contextBridge.exposeInMainWorld('mirrorLink', {
   sendMacFrame: (dataUrl) => ipcRenderer.send('mac-screen-frame', dataUrl),
   sendMacAudio: (b64) => ipcRenderer.send('mac-audio-chunk', b64),
   toggleFullscreen: () => ipcRenderer.invoke('toggle-fullscreen'),
+  setWindowSize: (preset) => ipcRenderer.invoke('set-window-size', preset),
+  toggleAlwaysOnTop: () => ipcRenderer.invoke('toggle-always-on-top'),
+  startDrag: (filePath) => ipcRenderer.send('start-drag', filePath),
+  sendClipboardNow: () => ipcRenderer.invoke('send-clipboard-now'),
   sendControl: (cmd) => ipcRenderer.invoke('send-control', cmd),
   requestCast: (start) => ipcRenderer.invoke('request-cast', start),
   setAudioOption: (opts) => ipcRenderer.invoke('set-audio-option', opts),
@@ -19,9 +23,12 @@ contextBridge.exposeInMainWorld('mirrorLink', {
   onCastState: (cb) => ipcRenderer.on('cast-state', (_, d) => cb(d)),
   onMacCastCommand: (cb) => ipcRenderer.on('mac-cast-command', (_, d) => cb(d)),
   onNotification: (cb) => ipcRenderer.on('phone-notification', (_, d) => cb(d)),
+  onLiveActivity: (cb) => ipcRenderer.on('live-activity', (_, d) => cb(d)),
   onBattery: (cb) => ipcRenderer.on('phone-battery', (_, d) => cb(d)),
   onClipboard: (cb) => ipcRenderer.on('phone-clipboard', (_, d) => cb(d)),
   onFileStatus: (cb) => ipcRenderer.on('file-status', (_, d) => cb(d)),
   onPhoneFileReceived: (cb) => ipcRenderer.on('phone-file-received', (_, d) => cb(d)),
-  onPhoneAudio: (cb) => ipcRenderer.on('phone-audio', (_, d) => cb(d))
+  onPhoneAudio: (cb) => ipcRenderer.on('phone-audio', (_, d) => cb(d)),
+  onAlwaysOnTopChanged: (cb) => ipcRenderer.on('always-on-top-changed', (_, d) => cb(d)),
+  onFocusTab: (cb) => ipcRenderer.on('focus-tab', (_, d) => cb(d))
 });

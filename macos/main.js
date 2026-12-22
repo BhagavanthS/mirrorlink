@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Notification, clipboard, dialog, desktopCapturer, shell, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, Notification, clipboard, dialog, desktopCapturer, shell, nativeImage, Tray, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -13,6 +13,7 @@ const RECEIVED_DIR = path.join(os.homedir(), 'Downloads', 'MirrorLink');
 const ICON_PATH = path.join(__dirname, 'icon.png');
 
 let win = null;
+let tray = null;
 let wss = null;
 let udpServer = null;
 let phoneSocket = null;
@@ -22,8 +23,127 @@ let inputHelper = null;
 let screenOffProc = null;
 let phoneOnWifi = false;
 let phoneWirelessDebug = false;
+let phoneConnected = false;
+let phoneCasting = false;
+let lastLiveActivity = null;
+let isAlwaysOnTop = false;
 const SCRCPY_BIN = fs.existsSync('/opt/homebrew/bin/scrcpy') ? '/opt/homebrew/bin/scrcpy' : 'scrcpy';
 const ADB_BIN = fs.existsSync('/opt/homebrew/bin/adb') ? '/opt/homebrew/bin/adb' : 'adb';
+
+const WINDOW_PRESETS = {
+  small: { width: 390, height: 700 },
+  medium: { width: 500, height: 850 },
+  large: { width: 620, height: 1000 }
+};
+
+function applyWindowPreset(preset) {
+  if (!win || win.isDestroyed()) return false;
+  const size = WINDOW_PRESETS[preset] || WINDOW_PRESETS.medium;
+  if (win.isFullScreen()) win.setFullScreen(false);
+  win.setSize(size.width, size.height, true);
+  return true;
+}
+
+function toggleAlwaysOnTopState() {
+  if (!win || win.isDestroyed()) return false;
+  isAlwaysOnTop = !win.isAlwaysOnTop();
+  win.setAlwaysOnTop(isAlwaysOnTop, 'floating');
+  sendToUI('always-on-top-changed', { on: isAlwaysOnTop });
+  updateTrayMenu();
+  return isAlwaysOnTop;
+}
+
+function updateTrayMenu() {
+  if (!tray) return;
+  const statusLabel = phoneConnected ? (phoneCasting ? 'Phone: Mirroring Live' : 'Phone: Connected') : 'Phone: Offline';
+  const template = [
+    { label: statusLabel, enabled: false }
+  ];
+  if (lastLiveActivity && lastLiveActivity.title) {
+    const laText = `${lastLiveActivity.app ? lastLiveActivity.app + ': ' : ''}${lastLiveActivity.title}`.slice(0, 42);
+    template.push({
+      label: `● ${laText}`,
+      click: () => {
+        if (win && !win.isDestroyed()) { win.show(); win.focus(); }
+        sendToUI('focus-tab', 'mirror');
+        if (lastLiveActivity.package) {
+          sendToPhone({ type: 'control', action: 'open_app', package: lastLiveActivity.package });
+        }
+      }
+    });
+  }
+  template.push(
+    { type: 'separator' },
+    {
+      label: 'Show MirrorLink',
+      click: () => { if (win && !win.isDestroyed()) { win.show(); win.focus(); } }
+    },
+    {
+      label: phoneCasting ? 'Stop Mirroring' : 'Start Mirroring',
+      enabled: phoneConnected,
+      click: () => sendToPhone({ type: phoneCasting ? 'stop_cast_request' : 'start_cast_request' })
+    },
+    {
+      label: 'Always on Top',
+      type: 'checkbox',
+      checked: isAlwaysOnTop,
+      click: () => toggleAlwaysOnTopState()
+    },
+    {
+      label: 'Window Size',
+      submenu: [
+        { label: 'Smaller (⌘-)', click: () => applyWindowPreset('small') },
+        { label: 'Actual Size (⌘0)', click: () => applyWindowPreset('medium') },
+        { label: 'Larger (⌘=)', click: () => applyWindowPreset('large') }
+      ]
+    },
+    { type: 'separator' },
+    { label: 'Home (⌘1)', enabled: phoneConnected, click: () => sendToPhone({ type: 'control', action: 'home' }) },
+    { label: 'App Switcher (⌘2)', enabled: phoneConnected, click: () => sendToPhone({ type: 'control', action: 'recents' }) },
+    { label: 'Search (⌘3)', enabled: phoneConnected, click: () => sendToPhone({ type: 'control', action: 'search' }) },
+    { label: 'Notifications (⌘N)', enabled: phoneConnected, click: () => sendToPhone({ type: 'control', action: 'notifications' }) },
+    {
+      label: 'Send Clipboard to Phone',
+      enabled: phoneConnected,
+      click: () => {
+        const text = clipboard.readText();
+        if (text) {
+          lastClipboard = text;
+          sendToPhone({ type: 'clipboard', text });
+        }
+      }
+    },
+    { type: 'separator' },
+    { label: 'Open Received Folder', click: () => shell.openPath(ensureReceivedDir()) },
+    { type: 'separator' },
+    { label: 'Quit MirrorLink', click: () => app.quit() }
+  );
+  tray.setContextMenu(Menu.buildFromTemplate(template));
+  if (process.platform === 'darwin') {
+    const pill = lastLiveActivity && lastLiveActivity.title
+      ? ` ${lastLiveActivity.title.slice(0, 14)}`
+      : '';
+    try { tray.setTitle(pill); } catch (_) {}
+  }
+}
+
+function createTray() {
+  try {
+    const icon = fs.existsSync(ICON_PATH)
+      ? nativeImage.createFromPath(ICON_PATH).resize({ width: 18, height: 18 })
+      : nativeImage.createEmpty();
+    tray = new Tray(icon);
+    tray.setToolTip('MirrorLink');
+    tray.on('click', () => {
+      if (!win || win.isDestroyed()) return;
+      if (win.isVisible()) win.focus();
+      else win.show();
+    });
+    updateTrayMenu();
+  } catch (err) {
+    console.error('[tray]', err.message);
+  }
+}
 
 function stopHeadlessScreenOff() {
   if (screenOffProc) {
@@ -269,6 +389,8 @@ function startBridgeServer() {
 
   wss.on('connection', (ws) => {
     phoneSocket = ws;
+    phoneConnected = true;
+    updateTrayMenu();
     sendToUI('phone-status', { connected: true });
 
     ws.on('message', (raw, isBinary) => {
@@ -292,12 +414,32 @@ function startBridgeServer() {
             onWifi: phoneOnWifi,
             wirelessDebugEnabled: phoneWirelessDebug
           });
+          // Auto-request mirror on launch when paired phone connects
+          sendToPhone({ type: 'start_cast_request' });
         } else if (msg.type === 'notification') {
           const title = msg.app ? `${msg.app}: ${msg.title || ''}` : (msg.title || 'Phone');
           if (Notification.isSupported()) {
-            new Notification({ title, body: msg.text || '' }).show();
+            const notif = new Notification({ title, body: msg.text || '' });
+            notif.on('click', () => {
+              if (win && !win.isDestroyed()) {
+                win.show();
+                win.focus();
+              }
+              sendToUI('focus-tab', 'mirror');
+              if (msg.package) {
+                sendToPhone({ type: 'control', action: 'open_app', package: msg.package });
+              }
+              if (!phoneCasting) {
+                sendToPhone({ type: 'start_cast_request' });
+              }
+            });
+            notif.show();
           }
           sendToUI('phone-notification', msg);
+        } else if (msg.type === 'live_activity') {
+          lastLiveActivity = msg.active ? msg : null;
+          updateTrayMenu();
+          sendToUI('live-activity', msg);
         } else if (msg.type === 'clipboard' && typeof msg.text === 'string') {
           if (msg.text !== lastClipboard) {
             lastClipboard = msg.text;
@@ -331,6 +473,8 @@ function startBridgeServer() {
           }
         } else if (msg.type === 'cast_state') {
           const casting = Boolean(msg.casting);
+          phoneCasting = casting;
+          updateTrayMenu();
           if (casting && phoneOnWifi && phoneWirelessDebug) startHeadlessScreenOff();
           else if (!casting) stopHeadlessScreenOff();
           sendToUI('cast-state', { casting });
@@ -344,8 +488,12 @@ function startBridgeServer() {
       stopHeadlessScreenOff();
       if (phoneSocket === ws) {
         phoneSocket = null;
+        phoneConnected = false;
+        phoneCasting = false;
         phoneOnWifi = false;
         phoneWirelessDebug = false;
+        lastLiveActivity = null;
+        updateTrayMenu();
       }
       sendToUI('phone-status', { connected: false });
       sendToUI('cast-state', { casting: false });
@@ -371,8 +519,8 @@ function createWindow() {
   win = new BrowserWindow({
     width: 500,
     height: 850,
-    minWidth: 420,
-    minHeight: 680,
+    minWidth: 380,
+    minHeight: 620,
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 18, y: 18 },
     transparent: process.platform === 'darwin',
@@ -441,6 +589,33 @@ ipcMain.handle('toggle-fullscreen', () => {
   return next;
 });
 
+ipcMain.handle('set-window-size', (_, preset) => applyWindowPreset(preset));
+
+ipcMain.handle('toggle-always-on-top', () => toggleAlwaysOnTopState());
+
+ipcMain.on('start-drag', (event, filePath) => {
+  if (!filePath || !fs.existsSync(filePath)) return;
+  try {
+    const icon = fs.existsSync(ICON_PATH)
+      ? nativeImage.createFromPath(ICON_PATH).resize({ width: 32, height: 32 })
+      : nativeImage.createEmpty();
+    event.sender.startDrag({ file: filePath, icon });
+  } catch (err) {
+    console.error('[start-drag]', err.message);
+  }
+});
+
+ipcMain.handle('send-clipboard-now', () => {
+  const text = clipboard.readText();
+  if (!text) return { ok: false, output: 'Mac clipboard is empty' };
+  if (!phoneSocket || phoneSocket.readyState !== WebSocket.OPEN) {
+    return { ok: false, output: 'Connect your phone first' };
+  }
+  lastClipboard = text;
+  sendToPhone({ type: 'clipboard', text });
+  return { ok: true, output: `Sent clipboard (${text.length} chars) to phone` };
+});
+
 ipcMain.handle('send-control', (_, cmd) => sendToPhone({ type: 'control', ...cmd }));
 
 ipcMain.handle('request-cast', (_, start) => {
@@ -488,6 +663,7 @@ app.whenReady().then(() => {
   startBridgeServer();
   startUdpDiscovery();
   createWindow();
+  createTray();
 });
 
 app.on('window-all-closed', () => {

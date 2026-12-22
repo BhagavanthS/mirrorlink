@@ -153,6 +153,22 @@ class BridgeService : Service() {
             obj.put("type", "mac_control")
             sendJson(obj)
         }
+
+        fun sendClipboardFromContext(context: Context, force: Boolean = false): String {
+            return try {
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                val text = cm.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString() ?: ""
+                if (text.isEmpty()) return ""
+                sendJson(JSONObject().apply {
+                    put("type", "clipboard")
+                    put("text", text)
+                    put("force", force)
+                })
+                text
+            } catch (_: Exception) {
+                ""
+            }
+        }
     }
 
     private fun updateStatus(msg: String) {
@@ -418,6 +434,29 @@ class BridgeService : Service() {
             "home" -> acc.pressHome()
             "recents" -> acc.pressRecents()
             "notifications" -> acc.openNotifications()
+            "open_app" -> {
+                val pkg = obj.optString("package")
+                if (pkg.isNotEmpty()) {
+                    try {
+                        val launchIntent = packageManager.getLaunchIntentForPackage(pkg)
+                        if (launchIntent != null) {
+                            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            startActivity(launchIntent)
+                            updateStatus("Opened $pkg")
+                        }
+                    } catch (_: Exception) {}
+                }
+            }
+            "search" -> {
+                try {
+                    val searchIntent = Intent(android.app.SearchManager.INTENT_ACTION_GLOBAL_SEARCH).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(searchIntent)
+                } catch (_: Exception) {
+                    acc.pressHome()
+                }
+            }
             "mac_kbd_mode" -> acc.setSoftKeyboardHidden(obj.optBoolean("on", false))
             "text" -> acc.inputText(obj.optString("text"))
             "key" -> when (obj.optString("key")) {

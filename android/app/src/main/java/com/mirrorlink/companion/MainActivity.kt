@@ -499,6 +499,45 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
 
+        // Clipboard Sync button & permission info
+        val clipboardStatusText = findViewById<TextView>(R.id.clipboardStatusText)
+        findViewById<Button>(R.id.sendClipboardBtn).setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            if (!BridgeService.isConnected()) {
+                clipboardStatusText.text = "Connect to your Mac first"
+                statusText.text = "Connect to your Mac first"
+                return@setOnClickListener
+            }
+            val sent = BridgeService.sendClipboardFromContext(this, force = true)
+            if (sent.isNotEmpty()) {
+                clipboardStatusText.text = "Sent ${sent.length} chars to Mac clipboard"
+                statusText.text = "Clipboard sent to Mac (${sent.length} chars)"
+            } else {
+                clipboardStatusText.text = "Phone clipboard is empty (or blocked in background)"
+            }
+        }
+        findViewById<Button>(R.id.clipboardPermBtn).setOnClickListener {
+            val hasReadLogs = ContextCompat.checkSelfPermission(
+                this,
+                "android.permission.READ_LOGS"
+            ) == PackageManager.PERMISSION_GRANTED
+            val msg = if (hasReadLogs) {
+                "Background clipboard permission is granted! Copy on either device and paste directly on the other."
+            } else {
+                "Two-way sync works automatically whenever MirrorLink is open or you tap 'Send Clipboard to Mac'. Android 10+ limits background clipboard reads. Optional: grant 'Display over other apps' or run via ADB:\n\nadb shell appops set com.mirrorlink.companion SYSTEM_ALERT_WINDOW allow"
+            }
+            AlertDialog.Builder(this)
+                .setTitle("Clipboard Sync Permission")
+                .setMessage(msg)
+                .setPositiveButton("Open App Settings") { _, _ ->
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.parse("package:$packageName")
+                    })
+                }
+                .setNegativeButton("Close", null)
+                .show()
+        }
+
         // Notification filter controls
         val skipOngoingSwitch = findViewById<SwitchCompat>(R.id.skipOngoingSwitch)
         val filterAppsSwitch = findViewById<SwitchCompat>(R.id.filterAppsSwitch)
@@ -520,10 +559,20 @@ class MainActivity : AppCompatActivity() {
         updateSelectedAppsLabel()
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && BridgeService.isConnected()) {
+            BridgeService.sendClipboardFromContext(this, force = false)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         if (BridgeService.isConnectedToWifiClient(this)) {
             BridgeService.tryAutoEnableWirelessDebugging(this)
+        }
+        if (BridgeService.isConnected()) {
+            BridgeService.sendClipboardFromContext(this, force = false)
         }
         updatePermissionBadges()
         updateSelectedAppsLabel()

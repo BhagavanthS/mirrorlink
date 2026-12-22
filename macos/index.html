@@ -466,6 +466,76 @@
       justify-content: center;
     }
 
+    .size-pills {
+      display: inline-flex;
+      border-radius: 999px;
+      padding: 2px;
+      background: var(--glass-strong);
+      border: 1px solid var(--border);
+      box-shadow: var(--pill-shadow);
+    }
+    .size-pills button {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 7px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .size-pills button:hover {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .icon-pill.is-on {
+      background: linear-gradient(180deg, #2d95ff 0%, #0071e3 100%);
+      color: #ffffff;
+    }
+    .mirror-drop-overlay {
+      position: absolute;
+      inset: 7px;
+      border-radius: 27px;
+      background: rgba(10, 132, 255, 0.28);
+      border: 2px dashed rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(18px) saturate(180%);
+      -webkit-backdrop-filter: blur(18px) saturate(180%);
+      color: #ffffff;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 13px;
+      text-align: center;
+      z-index: 10;
+      pointer-events: none;
+    }
+    .mirror-drop-overlay.active { display: flex; }
+    .quick-drag-chip {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--glass-strong);
+      border: 1px solid var(--border);
+      box-shadow: var(--pill-shadow);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent);
+      cursor: grab;
+      max-width: 90%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .quick-drag-chip.show { display: inline-flex; }
+    .draggable-file { cursor: grab; }
+    .draggable-file:active { cursor: grabbing; }
+    .notif-item.clickable { cursor: pointer; transition: transform 0.16s var(--spring), background 0.16s var(--spring); }
+    .notif-item.clickable:hover { background: var(--accent-soft); }
+
   </style>
 </head>
 <body>
@@ -475,7 +545,13 @@
       <div class="subtitle" id="macMeta">Ready • Pure Wi-Fi</div>
     </div>
     <div class="header-actions">
-      <button class="icon-pill" id="fsBtn" title="Toggle Full Screen (⌘F)">⤢ Full Screen</button>
+      <div class="size-pills" title="Window Size Presets (⌘- / ⌘0 / ⌘=)">
+        <button id="szSmallBtn">S</button>
+        <button id="szMedBtn">M</button>
+        <button id="szLargeBtn">L</button>
+      </div>
+      <button class="icon-pill" id="pinBtn" title="Always on Top (⌘P)">📌 Pin</button>
+      <button class="icon-pill" id="fsBtn" title="Toggle Full Screen (⌘F)">⤢ FS</button>
       <div class="status-pill">
         <span class="dot" id="phoneDot"></span>
         <span id="phoneLabel">Offline</span>
@@ -494,23 +570,34 @@
 
     <div class="panel active" id="tab-mirror">
       <div class="phone-stage">
-        <div class="phone-bezel">
+        <div class="phone-bezel" id="phoneBezel">
           <img id="screenImg" draggable="false" alt="Phone Screen">
           <div class="screen-placeholder" id="placeholder">
             <strong id="phTitle">Waiting for phone</strong>
             <span>Connect in MirrorLink on Android and tap <strong>Start Mirroring</strong>.</span>
             <button class="btn-primary" id="reqCastBtn">Request Mirror</button>
           </div>
+          <div class="mirror-drop-overlay" id="mirrorDropOverlay">
+            <div style="font-size:28px;">📥</div>
+            <strong id="mirrorDropLabel">Drop to send to Phone</strong>
+            <span style="font-size:11px;opacity:0.8;">Saves to Downloads/MirrorLink/</span>
+          </div>
         </div>
         <div class="fs-nav-cluster" id="fsNavCluster">
           <button id="fsBackBtn" title="Back">‹ Back</button>
-          <button id="fsHomeBtn" title="Home">○ Home</button>
-          <button id="fsRecentsBtn" title="Recents">▢ Recents</button>
+          <button id="fsHomeBtn" title="Home (⌘1)">○ Home</button>
+          <button id="fsRecentsBtn" title="App Switcher (⌘2)">▢ Recents</button>
+          <button id="fsSearchBtn" title="Search (⌘3)">🔍 Search</button>
+          <button id="fsNotifBtn" title="Notifications (⌘N)">🔔 Notifs</button>
           <div class="fs-divider"></div>
           <button id="fsDimBtn" title="OLED Screen-Off Dim Mode">🌑 Dim</button>
           <button id="fsKbdBtn" title="Toggle direct Mac Keyboard">⌨ Phone Kbd</button>
           <div class="fs-divider"></div>
           <button id="fsExitBtn" class="fs-exit" title="Exit Full Screen (⌘F)">✕ Exit</button>
+        </div>
+        <div class="quick-drag-chip" id="quickDragChip" draggable="true" title="Drag onto Desktop, Finder, or any Mac app">
+          <span>📎</span>
+          <span id="quickDragName">Drag file to Mac</span>
         </div>
         <div class="nav-bar">
           <button class="nav-btn" id="backBtn">‹ Back</button>
@@ -595,15 +682,22 @@
     </div>
 
     <div class="panel" id="tab-activity">
+      <div class="glass-card" id="liveActivityCard" style="display:none;cursor:pointer;">
+        <div class="section-label">Live Activity (Click to open on phone)</div>
+        <div id="liveActivityText" style="font-size:13px;"></div>
+      </div>
       <div class="glass-card">
-        <div class="section-label">Phone Notifications</div>
+        <div class="section-label">Phone Notifications (Click any to open app)</div>
         <div class="notif-list" id="notifs">
           <div class="muted" style="text-align:center;padding:20px 0;">No notifications yet.</div>
         </div>
       </div>
       <div class="glass-card">
-        <div class="section-label">Universal Clipboard</div>
-        <div class="muted" id="clipStatus">Waiting for clipboard sync...</div>
+        <div class="section-label">Universal Clipboard (Auto 2-Way)</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <div class="muted" id="clipStatus" style="flex:1;">Waiting for clipboard sync... (No Mac permission needed)</div>
+          <button class="btn-primary" id="sendMacClipBtn" style="padding:7px 14px;font-size:11px;white-space:nowrap;">Send Clipboard</button>
+        </div>
       </div>
     </div>
 
@@ -687,10 +781,18 @@
       const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
       if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
 
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
-        e.preventDefault();
-        toggleFs();
-        return;
+      // Global iPhone Mirroring style Command shortcuts
+      if (e.metaKey || e.ctrlKey) {
+        const k = e.key.toLowerCase();
+        if (k === 'f') { e.preventDefault(); toggleFs(); return; }
+        if (k === '1') { e.preventDefault(); window.mirrorLink.sendControl({ action: 'home' }); return; }
+        if (k === '2') { e.preventDefault(); window.mirrorLink.sendControl({ action: 'recents' }); return; }
+        if (k === '3') { e.preventDefault(); window.mirrorLink.sendControl({ action: 'search' }); return; }
+        if (k === 'n') { e.preventDefault(); window.mirrorLink.sendControl({ action: 'notifications' }); return; }
+        if (k === 'p') { e.preventDefault(); window.mirrorLink.toggleAlwaysOnTop(); return; }
+        if (k === '-') { e.preventDefault(); window.mirrorLink.setWindowSize('small'); return; }
+        if (k === '0') { e.preventDefault(); window.mirrorLink.setWindowSize('medium'); return; }
+        if (k === '=' || k === '+') { e.preventDefault(); window.mirrorLink.setWindowSize('large'); return; }
       }
       if (!document.getElementById('tab-mirror').classList.contains('active')) return;
 
@@ -1048,8 +1150,61 @@
       }
     };
 
+    // Mac -> Phone drag-and-drop directly onto the mirrored phone bezel
+    const phoneBezel = document.getElementById('phoneBezel');
+    const mirrorDropOverlay = document.getElementById('mirrorDropOverlay');
+    const mirrorDropLabel = document.getElementById('mirrorDropLabel');
+    let bezelDragDepth = 0;
+    phoneBezel.addEventListener('dragenter', (e) => {
+      if (!e.dataTransfer || !e.dataTransfer.types || !Array.from(e.dataTransfer.types).includes('Files')) return;
+      e.preventDefault();
+      bezelDragDepth++;
+      mirrorDropOverlay.classList.add('active');
+    });
+    phoneBezel.addEventListener('dragover', (e) => {
+      if (!e.dataTransfer || !e.dataTransfer.types || !Array.from(e.dataTransfer.types).includes('Files')) return;
+      e.preventDefault();
+    });
+    phoneBezel.addEventListener('dragleave', () => {
+      bezelDragDepth = Math.max(0, bezelDragDepth - 1);
+      if (bezelDragDepth === 0) mirrorDropOverlay.classList.remove('active');
+    });
+    phoneBezel.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      bezelDragDepth = 0;
+      if (e.dataTransfer.files && e.dataTransfer.files.length) {
+        const f = e.dataTransfer.files[0];
+        mirrorDropLabel.textContent = `Sending ${f.name}...`;
+        const res = await window.mirrorLink.sendFile(f.path);
+        mirrorDropLabel.textContent = res.output;
+        fileStatus.textContent = res.output;
+        setTimeout(() => {
+          mirrorDropOverlay.classList.remove('active');
+          mirrorDropLabel.textContent = 'Drop to send to Phone';
+        }, 1200);
+      } else {
+        mirrorDropOverlay.classList.remove('active');
+      }
+    });
+
+    // Phone -> Mac instant drag-out chip on Mirror tab + draggable rows in Files tab
+    const quickDragChip = document.getElementById('quickDragChip');
+    const quickDragName = document.getElementById('quickDragName');
+    let lastReceivedPath = null;
+    quickDragChip.addEventListener('dragstart', (e) => {
+      e.preventDefault();
+      if (lastReceivedPath) window.mirrorLink.startDrag(lastReceivedPath);
+    });
+    quickDragChip.addEventListener('click', () => {
+      if (lastReceivedPath) window.mirrorLink.revealFile(lastReceivedPath);
+    });
+
     let hasReceivedFiles = false;
     window.mirrorLink.onPhoneFileReceived((d) => {
+      lastReceivedPath = d.savedPath;
+      quickDragName.textContent = `Drag "${d.name}" to Finder / Desktop`;
+      quickDragChip.classList.add('show');
+
       const list = document.getElementById('receivedList');
       if (!hasReceivedFiles) {
         list.innerHTML = '';
@@ -1059,13 +1214,15 @@
       const time = new Date(d.receivedAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
       const row = document.createElement('div');
-      row.className = 'list-row';
+      row.className = 'list-row draggable-file';
+      row.draggable = true;
+      row.title = 'Drag straight onto Finder, Desktop, or any Mac app';
       row.innerHTML = `
         <div class="file-row-left">
           <div class="file-badge ${cls}">${label}</div>
           <div class="file-meta">
             <div class="file-name">${d.name}</div>
-            <div class="muted">${formatBytes(d.size)} • ${time}</div>
+            <div class="muted">${formatBytes(d.size)} • ${time} • Drag to Mac</div>
           </div>
         </div>
         <div class="file-actions">
@@ -1073,10 +1230,41 @@
           <button class="btn-secondary" data-act="reveal">Finder</button>
         </div>
       `;
+      row.addEventListener('dragstart', (e) => {
+        e.preventDefault();
+        window.mirrorLink.startDrag(d.savedPath);
+      });
       row.querySelector('[data-act="open"]').onclick = () => window.mirrorLink.openFile(d.savedPath);
       row.querySelector('[data-act="reveal"]').onclick = () => window.mirrorLink.revealFile(d.savedPath);
       list.prepend(row);
     });
+
+    // Send full Mac clipboard immediately to phone
+    document.getElementById('sendMacClipBtn').onclick = async () => {
+      const res = await window.mirrorLink.sendClipboardNow();
+      document.getElementById('clipStatus').textContent = res.output;
+    };
+
+    // Tab focus & Always-on-Top state from Tray / notifications
+    const switchTab = (tabName) => {
+      document.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabName));
+      document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === `tab-${tabName}`));
+    };
+    window.mirrorLink.onFocusTab((tabName) => { if (tabName) switchTab(tabName); });
+
+    const pinBtn = document.getElementById('pinBtn');
+    pinBtn.onclick = () => window.mirrorLink.toggleAlwaysOnTop();
+    window.mirrorLink.onAlwaysOnTopChanged((d) => {
+      pinBtn.classList.toggle('is-on', Boolean(d && d.on));
+      pinBtn.textContent = (d && d.on) ? '📌 Pinned' : '📌 Pin';
+    });
+
+    document.getElementById('szSmallBtn').onclick = () => window.mirrorLink.setWindowSize('small');
+    document.getElementById('szMedBtn').onclick = () => window.mirrorLink.setWindowSize('medium');
+    document.getElementById('szLargeBtn').onclick = () => window.mirrorLink.setWindowSize('large');
+
+    document.getElementById('fsSearchBtn').onclick = () => window.mirrorLink.sendControl({ action: 'search' });
+    document.getElementById('fsNotifBtn').onclick = () => window.mirrorLink.sendControl({ action: 'notifications' });
 
     window.mirrorLink.onPhoneStatus((d) => {
       document.getElementById('phoneDot').classList.toggle('on', d.connected);
@@ -1115,19 +1303,41 @@
     });
 
     window.mirrorLink.onClipboard((d) => {
-      document.getElementById('clipStatus').textContent = `Synced: "${d.text.slice(0, 80)}"`;
+      document.getElementById('clipStatus').textContent = `Synced from phone: "${d.text.slice(0, 80)}"`;
     });
 
     window.mirrorLink.onFileStatus((d) => {
       fileStatus.textContent = d.output;
     });
 
+    window.mirrorLink.onLiveActivity((d) => {
+      const card = document.getElementById('liveActivityCard');
+      const txt = document.getElementById('liveActivityText');
+      if (d && d.active && (d.title || d.text)) {
+        card.style.display = 'block';
+        txt.innerHTML = `<strong>${d.app || 'Live'}</strong> — ${d.title || ''} ${d.text ? '· ' + d.text : ''}`;
+        card.onclick = () => {
+          switchTab('mirror');
+          if (d.package) window.mirrorLink.sendControl({ action: 'open_app', package: d.package });
+        };
+      } else {
+        card.style.display = 'none';
+      }
+    });
+
     window.mirrorLink.onNotification((d) => {
       const list = document.getElementById('notifs');
       if (list.querySelector('.muted')) list.innerHTML = '';
       const item = document.createElement('div');
-      item.className = 'notif-item';
-      item.innerHTML = `<div class="notif-app">${d.app || 'App'}</div><strong>${d.title || ''}</strong><div>${d.text || ''}</div>`;
+      item.className = 'notif-item clickable';
+      item.title = d.package ? `Click to open ${d.app || d.package} on phone` : '';
+      item.innerHTML = `<div class="notif-app">${d.app || 'App'}${d.package ? ' • Click to open ›' : ''}</div><strong>${d.title || ''}</strong><div>${d.text || ''}</div>`;
+      if (d.package) {
+        item.onclick = () => {
+          switchTab('mirror');
+          window.mirrorLink.sendControl({ action: 'open_app', package: d.package });
+        };
+      }
       list.prepend(item);
     });
 

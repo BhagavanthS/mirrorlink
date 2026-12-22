@@ -867,6 +867,55 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:layout_marginBottom="6dp"
+                        android:text="UNIVERSAL CLIPBOARD (AUTO 2-WAY)"
+                        android:textColor="#77141416"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/clipboardStatusText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="10dp"
+                        android:text="Copy on Phone or Mac to sync automatically. Android 10+ restricts background clipboard reads — open MirrorLink or tap Send Clipboard anytime."
+                        android:textColor="#66141416"
+                        android:textSize="11sp" />
+
+                    <Button
+                        android:id="@+id/sendClipboardBtn"
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp"
+                        android:background="@drawable/pill_primary"
+                        android:stateListAnimator="@null"
+                        android:text="Send Clipboard to Mac"
+                        android:textAllCaps="false"
+                        android:textColor="#FFFFFF" />
+
+                    <Button
+                        android:id="@+id/clipboardPermBtn"
+                        android:layout_width="match_parent"
+                        android:layout_height="42dp"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/pill_secondary"
+                        android:stateListAnimator="@null"
+                        android:text="Clipboard Sync Permission &amp; Info"
+                        android:textAllCaps="false"
+                        android:textColor="#0071E3" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/glass_card"
+                    android:elevation="6dp"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
                         android:layout_marginBottom="10dp"
                         android:text="NOTIFICATION FILTER"
                         android:textColor="#77141416"
