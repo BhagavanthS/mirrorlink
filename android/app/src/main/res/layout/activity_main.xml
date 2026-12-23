@@ -108,6 +108,18 @@
                         android:text="Stop Mirroring"
                         android:textAllCaps="false"
                         android:textColor="#141416" />
+
+                    <Button
+                        android:id="@+id/gpayPauseBtn"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/pill_secondary"
+                        android:stateListAnimator="@null"
+                        android:text="Pause Accessibility for GPay / Banking"
+                        android:textAllCaps="false"
+                        android:textColor="#0071E3"
+                        android:textSize="12sp" />
                 </LinearLayout>
 
                 <LinearLayout

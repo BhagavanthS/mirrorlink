@@ -256,8 +256,24 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.startCastBtn).setOnClickListener { requestScreenCast() }
         findViewById<Button>(R.id.stopCastBtn).setOnClickListener {
             startService(Intent(this, BridgeService::class.java).apply { action = BridgeService.ACTION_STOP_CAST })
+            val disabled = BridgeService.setAccessibilityEnabled(this, false)
             restoreBrightnessAfterCast()
-            statusText.text = "Mirroring stopped — brightness set to 50%"
+            updatePermissionBadges()
+            statusText.text = if (disabled) "Mirroring stopped — Accessibility off for GPay"
+                else "Mirroring stopped — brightness set to 50%"
+        }
+        findViewById<Button>(R.id.gpayPauseBtn).setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            startService(Intent(this, BridgeService::class.java).apply { action = BridgeService.ACTION_STOP_CAST })
+            restoreBrightnessAfterCast()
+            val disabled = BridgeService.setAccessibilityEnabled(this, false)
+            updatePermissionBadges()
+            if (disabled) {
+                statusText.text = "Accessibility turned OFF — GPay is ready to use"
+            } else {
+                statusText.text = "Turn OFF MirrorLink in Accessibility for GPay"
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
         }
 
         findViewById<Button>(R.id.sendFilesBtn).setOnClickListener {
@@ -524,7 +540,7 @@ class MainActivity : AppCompatActivity() {
             val msg = if (hasReadLogs) {
                 "Background clipboard permission is granted! Copy on either device and paste directly on the other."
             } else {
-                "Two-way sync works automatically whenever MirrorLink is open or you tap 'Send Clipboard to Mac'. Android 10+ limits background clipboard reads. Optional: grant 'Display over other apps' or run via ADB:\n\nadb shell appops set com.mirrorlink.companion SYSTEM_ALERT_WINDOW allow"
+                "Two-way sync works automatically whenever MirrorLink is open or you tap 'Send Clipboard to Mac'. Android 10+ limits background clipboard reads."
             }
             AlertDialog.Builder(this)
                 .setTitle("Clipboard Sync Permission")

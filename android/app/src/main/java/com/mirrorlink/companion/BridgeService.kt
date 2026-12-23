@@ -140,6 +140,45 @@ class BridgeService : Service() {
             }
         }
 
+        /**
+         * Automatically toggles MirrorLink's own AccessibilityService when WRITE_SECURE_SETTINGS
+         * is granted via ADB. Preserves all other enabled accessibility services.
+         */
+        fun setAccessibilityEnabled(context: Context, enabled: Boolean): Boolean {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_SECURE_SETTINGS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                return false
+            }
+            return try {
+                val component = "${context.packageName}/${MirrorAccessibilityService::class.java.name}"
+                val current = Settings.Secure.getString(
+                    context.contentResolver,
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+                ) ?: ""
+                val items = current.split(':')
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() && it != component && !it.startsWith("${context.packageName}/.") }
+                    .toMutableList()
+                if (enabled) {
+                    items.add(component)
+                }
+                Settings.Secure.putString(
+                    context.contentResolver,
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                    items.joinToString(":")
+                )
+                Settings.Secure.putInt(
+                    context.contentResolver,
+                    Settings.Secure.ACCESSIBILITY_ENABLED,
+                    if (items.isNotEmpty()) 1 else 0
+                )
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+
         fun sendJson(obj: JSONObject): Boolean {
             val ws = activeSocket ?: return false
             return try {
@@ -580,6 +619,7 @@ class BridgeService : Service() {
             captureHandler
         )
         wasCasting = true
+        setAccessibilityEnabled(this, true)
         acquireWakeLock()
         if (phoneAudioEnabled) startAudioCapture(projection)
         sendJson(JSONObject().apply {
@@ -774,6 +814,7 @@ class BridgeService : Service() {
         captureThread = null
         captureHandler = null
         if (notifyStop && hadCast) {
+            setAccessibilityEnabled(this, false)
             restoreSystemBrightnessTo50()
             mainHandler.post { onCastStopped?.invoke() }
         }
