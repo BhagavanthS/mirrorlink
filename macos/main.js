@@ -385,9 +385,13 @@ function startUdpDiscovery() {
 }
 
 function startBridgeServer() {
-  wss = new WebSocket.Server({ port: WS_PORT, host: '0.0.0.0', maxPayload: 50 * 1024 * 1024 });
+  const incomingFiles = new Map();
+  wss = new WebSocket.Server({ port: WS_PORT, host: '0.0.0.0', maxPayload: 0, perMessageDeflate: false });
 
   wss.on('connection', (ws) => {
+    if (phoneSocket && phoneSocket !== ws) {
+      try { phoneSocket.terminate(); } catch (_) {}
+    }
     phoneSocket = ws;
     phoneConnected = true;
     updateTrayMenu();
@@ -397,6 +401,26 @@ function startBridgeServer() {
       if (isBinary) {
         if (raw.length > 1 && raw[0] === 0x02) {
           sendToUI('phone-audio', raw.subarray(1).toString('base64'));
+          return;
+        }
+        if (raw.length > 2 && raw[0] === 0x04) {
+          const idLen = raw[1];
+          if (raw.length > 2 + idLen) {
+            const id = raw.subarray(2, 2 + idLen).toString('utf8');
+            const entry = incomingFiles.get(id);
+            if (entry) {
+              const chunk = raw.subarray(2 + idLen);
+              entry.stream.write(chunk);
+              entry.received += chunk.length;
+              if (entry.size > 0) {
+                const pct = Math.min(99, Math.floor((entry.received * 100) / entry.size));
+                if (pct !== entry.lastPct && (pct === 99 || pct - entry.lastPct >= 5)) {
+                  entry.lastPct = pct;
+                  sendToUI('file-status', { ok: true, output: `Receiving ${entry.name}… ${pct}%` });
+                }
+              }
+            }
+          }
           return;
         }
         sendToUI('screen-frame', `data:image/jpeg;base64,${raw.toString('base64')}`);
@@ -450,6 +474,52 @@ function startBridgeServer() {
           sendToUI('phone-battery', msg);
         } else if (msg.type === 'file_ack') {
           sendToUI('file-status', { ok: true, output: `Saved on phone: ${msg.name}` });
+        } else if (msg.type === 'file_start' && msg.id) {
+          try {
+            const dir = ensureReceivedDir();
+            const destPath = uniqueDestPath(dir, msg.name || 'file');
+            const stream = fs.createWriteStream(destPath);
+            incomingFiles.set(msg.id, {
+              id: msg.id,
+              name: path.basename(destPath),
+              mime: msg.mime || '',
+              size: Number(msg.size || 0),
+              destPath,
+              stream,
+              received: 0,
+              lastPct: -1
+            });
+            sendToUI('file-status', { ok: true, output: `Receiving ${path.basename(destPath)}...` });
+          } catch (err) {
+            sendToPhone({ type: 'file_sent_ack', name: msg.name || 'file', ok: false, error: err.message });
+          }
+        } else if (msg.type === 'file_end' && msg.id) {
+          const entry = incomingFiles.get(msg.id);
+          incomingFiles.delete(msg.id);
+          if (entry) {
+            entry.stream.end(() => {
+              if (Notification.isSupported()) {
+                new Notification({ title: 'File Received', body: `Saved ${entry.name} to Downloads/MirrorLink` }).show();
+              }
+              sendToPhone({ type: 'file_sent_ack', name: msg.name || entry.name, savedName: entry.name, ok: true });
+              sendToUI('phone-file-received', {
+                name: entry.name,
+                size: entry.received || entry.size,
+                mime: entry.mime,
+                savedPath: entry.destPath,
+                receivedAt: Date.now()
+              });
+              sendToUI('file-status', { ok: true, output: `Saved ${entry.name}` });
+            });
+          }
+        } else if (msg.type === 'file_error' && msg.id) {
+          const entry = incomingFiles.get(msg.id);
+          incomingFiles.delete(msg.id);
+          if (entry) {
+            try { entry.stream.destroy(); } catch (_) {}
+            try { if (fs.existsSync(entry.destPath)) fs.unlinkSync(entry.destPath); } catch (_) {}
+            sendToUI('file-status', { ok: false, output: `Failed: ${msg.name || entry.name}` });
+          }
         } else if (msg.type === 'file_from_phone' && typeof msg.data === 'string') {
           try {
             const dir = ensureReceivedDir();
@@ -645,14 +715,63 @@ ipcMain.handle('send-file', async (_, filePath) => {
     if (res.canceled || !res.filePaths.length) return { ok: false, output: 'Canceled' };
     target = res.filePaths[0];
   }
-  if (!phoneSocket || phoneSocket.readyState !== WebSocket.OPEN) {
+  const ws = phoneSocket;
+  if (!ws || ws.readyState !== WebSocket.OPEN) {
     return { ok: false, output: 'Connect your phone first' };
   }
   try {
+    const stat = fs.statSync(target);
     const name = path.basename(target);
-    const data = fs.readFileSync(target).toString('base64');
-    phoneSocket.send(JSON.stringify({ type: 'file', name, data }));
-    return { ok: true, output: `Sending ${name}...` };
+    const id = require('crypto').randomBytes(8).toString('hex');
+    const idBuf = Buffer.from(id, 'utf8');
+    const header = Buffer.allocUnsafe(2 + idBuf.length);
+    header[0] = 0x05;
+    header[1] = idBuf.length;
+    idBuf.copy(header, 2);
+
+    ws.send(JSON.stringify({
+      type: 'file_start',
+      id,
+      name,
+      mime: 'application/octet-stream',
+      size: stat.size
+    }));
+
+    const readStream = fs.createReadStream(target, { highWaterMark: 512 * 1024 });
+    let sent = 0;
+    let lastPct = -1;
+    sendToUI('file-status', { ok: true, output: `Sending ${name}… 0%` });
+
+    (async () => {
+      try {
+        for await (const chunk of readStream) {
+          if (ws.readyState !== WebSocket.OPEN) throw new Error('Phone disconnected');
+          while (ws.readyState === WebSocket.OPEN && ws.bufferedAmount > 2 * 1024 * 1024) {
+            await new Promise((r) => setTimeout(r, 15));
+          }
+          const packet = Buffer.concat([header, chunk]);
+          ws.send(packet, { binary: true });
+          sent += chunk.length;
+          if (stat.size > 0) {
+            const pct = Math.min(99, Math.floor((sent * 100) / stat.size));
+            if (pct !== lastPct && (pct === 99 || pct - lastPct >= 2)) {
+              lastPct = pct;
+              sendToUI('file-status', { ok: true, output: `Sending ${name}… ${pct}%` });
+            }
+          }
+        }
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'file_end', id, name, size: sent }));
+        }
+      } catch (err) {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'file_error', id, name, error: err.message }));
+        }
+        sendToUI('file-status', { ok: false, output: `Send failed: ${err.message}` });
+      }
+    })();
+
+    return { ok: true, output: `Sending ${name}…` };
   } catch (err) {
     return { ok: false, output: err.message };
   }

@@ -52,6 +52,8 @@ import org.json.JSONObject
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.net.NetworkInterface
+import java.util.UUID
 
 class MainActivity : AppCompatActivity() {
 
@@ -77,7 +79,7 @@ class MainActivity : AppCompatActivity() {
 
     private var dragLocked = false
     private val transferStatusViews = mutableMapOf<String, TextView>()
-    private val maxFileBytes = 25L * 1024L * 1024L
+    private val fileChunkBytes = 512 * 1024 // 512 KB streaming chunks (unlimited size)
 
     private val castLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -1242,40 +1244,83 @@ class MainActivity : AppCompatActivity() {
             statusText.text = "Connect to your Mac first"
             return
         }
-        if (size > maxFileBytes) {
-            statusView.text = ">25 MB"
-            statusView.setTextColor(Color.parseColor("#D93025"))
-            statusText.text = "File too large (max 25 MB per file)"
-            return
-        }
 
-        statusText.text = "Sending $name to Mac..."
+        val transferId = UUID.randomUUID().toString().replace("-", "").take(16)
+        statusText.text = "Sending $name (${formatSize(size)}) to Mac..."
         Thread {
             try {
-                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: throw IllegalStateException("Cannot read file")
-                if (bytes.size.toLong() > maxFileBytes) {
-                    runOnUiThread {
-                        statusView.text = ">25 MB"
-                        statusView.setTextColor(Color.parseColor("#D93025"))
-                    }
-                    return@Thread
-                }
-                val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
-                val sent = BridgeService.sendJson(JSONObject().apply {
-                    put("type", "file_from_phone")
+                val started = BridgeService.sendJson(JSONObject().apply {
+                    put("type", "file_start")
+                    put("id", transferId)
                     put("name", name)
                     put("mime", mime)
-                    put("size", bytes.size)
-                    put("data", encoded)
+                    put("size", size)
                 })
-                if (!sent) {
-                    runOnUiThread {
-                        statusView.text = "Failed"
-                        statusView.setTextColor(Color.parseColor("#D93025"))
+                if (!started) throw IllegalStateException("Mac disconnected")
+
+                val idBytes = transferId.toByteArray(Charsets.UTF_8)
+                val headerSize = 2 + idBytes.size
+                val buf = ByteArray(fileChunkBytes)
+                var totalSent = 0L
+                var lastPct = -1
+
+                contentResolver.openInputStream(uri)?.use { input ->
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read <= 0) break
+
+                        // Backpressure: wait briefly if WebSocket send queue exceeds 2 MB
+                        while (BridgeService.isConnected() && BridgeService.getQueueSize() > 2L * 1024L * 1024L) {
+                            Thread.sleep(15L)
+                        }
+                        if (!BridgeService.isConnected()) throw IllegalStateException("Connection lost")
+
+                        val packet = ByteArray(headerSize + read)
+                        packet[0] = 0x04
+                        packet[1] = idBytes.size.toByte()
+                        System.arraycopy(idBytes, 0, packet, 2, idBytes.size)
+                        System.arraycopy(buf, 0, packet, headerSize, read)
+
+                        if (!BridgeService.sendBinary(packet)) {
+                            throw IllegalStateException("Failed to send chunk")
+                        }
+                        totalSent += read
+
+                        if (size > 0) {
+                            val pct = ((totalSent * 100L) / size).toInt().coerceIn(0, 99)
+                            if (pct != lastPct && (pct == 99 || pct - lastPct >= 2)) {
+                                lastPct = pct
+                                runOnUiThread {
+                                    statusView.text = "$pct%"
+                                    statusText.text = "Sending $name… $pct%"
+                                }
+                            }
+                        } else if (totalSent % (2L * 1024L * 1024L) < fileChunkBytes) {
+                            val snap = totalSent
+                            runOnUiThread {
+                                statusView.text = formatSize(snap)
+                            }
+                        }
                     }
+                } ?: throw IllegalStateException("Cannot read file")
+
+                BridgeService.sendJson(JSONObject().apply {
+                    put("type", "file_end")
+                    put("id", transferId)
+                    put("name", name)
+                    put("mime", mime)
+                    put("size", totalSent)
+                })
+                runOnUiThread {
+                    statusView.text = "Saving…"
                 }
             } catch (e: Exception) {
+                BridgeService.sendJson(JSONObject().apply {
+                    put("type", "file_error")
+                    put("id", transferId)
+                    put("name", name)
+                    put("error", e.message ?: "Transfer failed")
+                })
                 runOnUiThread {
                     statusView.text = "Error"
                     statusView.setTextColor(Color.parseColor("#D93025"))
@@ -1322,14 +1367,38 @@ class MainActivity : AppCompatActivity() {
             try {
                 socket = DatagramSocket()
                 socket.broadcast = true
-                socket.soTimeout = 3000
+                socket.soTimeout = 1500
 
                 val query = "MIRRORLINK_DISCOVER".toByteArray()
-                socket.send(DatagramPacket(query, query.size, InetAddress.getByName("255.255.255.255"), 8766))
+                val targets = mutableSetOf<InetAddress>()
+                targets.add(InetAddress.getByName("255.255.255.255"))
+                try {
+                    val en = NetworkInterface.getNetworkInterfaces()
+                    while (en != null && en.hasMoreElements()) {
+                        val ni = en.nextElement()
+                        if (!ni.isUp || ni.isLoopback) continue
+                        for (ia in ni.interfaceAddresses) {
+                            ia.broadcast?.let { targets.add(it) }
+                        }
+                    }
+                } catch (_: Exception) {}
 
                 val buf = ByteArray(1024)
                 val reply = DatagramPacket(buf, buf.size)
-                socket.receive(reply)
+                var received = false
+                for (attempt in 0 until 3) {
+                    for (t in targets) {
+                        try {
+                            socket.send(DatagramPacket(query, query.size, t, 8766))
+                        } catch (_: Exception) {}
+                    }
+                    try {
+                        socket.receive(reply)
+                        received = true
+                        break
+                    } catch (_: Exception) {}
+                }
+                if (!received) throw java.net.SocketTimeoutException("No reply")
 
                 val json = JSONObject(String(reply.data, 0, reply.length))
                 val ip = json.optString("ip", reply.address.hostAddress ?: "")

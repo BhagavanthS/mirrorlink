@@ -58,16 +58,42 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.OutputStream
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+import android.net.Uri
 
 class BridgeService : Service() {
 
-    private val client = OkHttpClient()
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(0, TimeUnit.MILLISECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .pingInterval(10, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .build()
     private val mainHandler = Handler(Looper.getMainLooper())
     private var lastClipboard = ""
     private var currentIp = ""
     private var currentPort = 8765
     private var stopped = false
+    private var isSocketOpen = false
+    private var isConnecting = false
+    private var retryAttempt = 0
+    private val retryRunnable = Runnable { connect() }
     private lateinit var clipboardManager: ClipboardManager
+
+    private data class IncomingFile(
+        val id: String,
+        val name: String,
+        val mime: String,
+        val size: Long,
+        val uri: Uri?,
+        val file: File?,
+        val stream: OutputStream,
+        var received: Long = 0L
+    )
+    private val incomingFiles = mutableMapOf<String, IncomingFile>()
 
     private var mediaProjection: MediaProjection? = null
     private var projectionCallback: MediaProjection.Callback? = null
@@ -105,6 +131,17 @@ class BridgeService : Service() {
         var onCastStopped: (() -> Unit)? = null
 
         fun isConnected(): Boolean = activeSocket != null
+
+        fun sendBinary(bytes: ByteArray): Boolean {
+            val ws = activeSocket ?: return false
+            return try {
+                ws.send(bytes.toByteString())
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        fun getQueueSize(): Long = activeSocket?.queueSize() ?: 0L
 
         fun isConnectedToWifiClient(context: Context): Boolean {
             return try {
@@ -297,22 +334,50 @@ class BridgeService : Service() {
             else -> {
                 val ip = intent?.getStringExtra("mac_ip")
                 if (!ip.isNullOrEmpty()) {
+                    val port = intent.getIntExtra("mac_port", 8765)
+                    val sameTarget = ip == currentIp && port == currentPort
                     currentIp = ip
-                    currentPort = intent.getIntExtra("mac_port", 8765)
-                    connect()
+                    currentPort = port
+                    if (!sameTarget || (!isSocketOpen && !isConnecting)) {
+                        retryAttempt = 0
+                        connect()
+                    }
                 }
             }
         }
         return START_STICKY
     }
 
+    private fun scheduleReconnect(reason: String) {
+        if (stopped || currentIp.isEmpty()) return
+        mainHandler.removeCallbacks(retryRunnable)
+        val delays = longArrayOf(800L, 1500L, 2500L, 4000L)
+        val delay = delays[retryAttempt.coerceAtMost(delays.lastIndex)]
+        retryAttempt++
+        updateStatus("$reason — retrying in ${delay / 1000.0}s...")
+        mainHandler.postDelayed(retryRunnable, delay)
+    }
+
     private fun connect() {
         if (stopped || currentIp.isEmpty()) return
-        activeSocket?.close(1000, "Reconnect")
+        mainHandler.removeCallbacks(retryRunnable)
+        val prev = activeSocket
+        activeSocket = null
+        isSocketOpen = false
+        isConnecting = true
+        try { prev?.cancel() } catch (_: Exception) {}
         updateStatus("Connecting to $currentIp:$currentPort...")
         val req = Request.Builder().url("ws://$currentIp:$currentPort").build()
-        activeSocket = client.newWebSocket(req, object : WebSocketListener() {
+        var createdSocket: WebSocket? = null
+        createdSocket = client.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (webSocket !== activeSocket) {
+                    try { webSocket.cancel() } catch (_: Exception) {}
+                    return
+                }
+                isConnecting = false
+                isSocketOpen = true
+                retryAttempt = 0
                 updateConnected(true)
                 updateStatus("Connected to Mac ($currentIp)")
                 val onWifi = isConnectedToWifiClient(this@BridgeService)
@@ -355,6 +420,9 @@ class BridgeService : Service() {
                             else if (!phoneAudioEnabled) stopAudioCapture()
                         }
                         "file" -> saveReceivedFile(obj.optString("name"), obj.optString("data"))
+                        "file_start" -> startIncomingFile(obj)
+                        "file_end" -> finishIncomingFile(obj.optString("id"), obj.optString("name"))
+                        "file_error" -> abortIncomingFile(obj.optString("id"))
                         "file_sent_ack" -> {
                             val ackName = obj.optString("name")
                             val ok = obj.optBoolean("ok", true)
@@ -374,29 +442,38 @@ class BridgeService : Service() {
             }
 
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
-                if (bytes.size > 1 && bytes[0].toInt() == 0x03) {
-                    playMacAudioPcm(bytes.substring(1).toByteArray())
+                if (webSocket !== activeSocket || bytes.size < 2) return
+                when (bytes[0].toInt() and 0xFF) {
+                    0x03 -> playMacAudioPcm(bytes.substring(1).toByteArray())
+                    0x05 -> writeIncomingChunk(bytes.toByteArray())
                 }
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                if (webSocket !== activeSocket) return
                 activeSocket = null
+                isSocketOpen = false
+                isConnecting = false
+                closeAllIncomingFiles()
                 updateConnected(false)
                 if (!stopped) {
-                    updateStatus("Disconnected — retrying...")
-                    mainHandler.postDelayed({ connect() }, 3000)
+                    scheduleReconnect("Disconnected")
                 }
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (webSocket !== activeSocket) return
                 activeSocket = null
+                isSocketOpen = false
+                isConnecting = false
+                closeAllIncomingFiles()
                 updateConnected(false)
                 if (!stopped) {
-                    updateStatus("Connection failed: ${t.message ?: "check Wi-Fi"}")
-                    mainHandler.postDelayed({ connect() }, 4000)
+                    scheduleReconnect("Connection failed: ${t.message ?: "check Wi-Fi"}")
                 }
             }
         })
+        activeSocket = createdSocket
     }
 
     private fun applySystemDim(dim: Boolean) {
@@ -532,6 +609,90 @@ class BridgeService : Service() {
                 put("name", name)
             })
         } catch (_: Exception) {}
+    }
+
+    private fun startIncomingFile(obj: JSONObject) {
+        val id = obj.optString("id")
+        val name = obj.optString("name", "file_${System.currentTimeMillis()}")
+        val mime = obj.optString("mime", "application/octet-stream")
+        val size = obj.optLong("size", 0L)
+        if (id.isEmpty() || name.isEmpty()) return
+        abortIncomingFile(id)
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, name)
+                    put(MediaStore.Downloads.MIME_TYPE, mime)
+                    put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/MirrorLink")
+                }
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("MediaStore insert failed")
+                val out = contentResolver.openOutputStream(uri)
+                    ?: throw IllegalStateException("Cannot open output stream")
+                incomingFiles[id] = IncomingFile(id, name, mime, size, uri, null, out)
+            } else {
+                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "MirrorLink")
+                dir.mkdirs()
+                val file = File(dir, name)
+                incomingFiles[id] = IncomingFile(id, name, mime, size, null, file, FileOutputStream(file))
+            }
+            updateStatus("Receiving $name...")
+        } catch (e: Exception) {
+            updateStatus("Receive error: ${e.message}")
+            sendJson(JSONObject().apply {
+                put("type", "file_error")
+                put("id", id)
+                put("name", name)
+                put("error", e.message ?: "Cannot create file")
+            })
+        }
+    }
+
+    private fun writeIncomingChunk(packet: ByteArray) {
+        if (packet.size < 3) return
+        val idLen = packet[1].toInt() and 0xFF
+        if (packet.size < 2 + idLen) return
+        val id = String(packet, 2, idLen, Charsets.UTF_8)
+        val entry = incomingFiles[id] ?: return
+        val dataOffset = 2 + idLen
+        val dataLen = packet.size - dataOffset
+        if (dataLen <= 0) return
+        try {
+            entry.stream.write(packet, dataOffset, dataLen)
+            entry.received += dataLen
+        } catch (e: Exception) {
+            abortIncomingFile(id)
+            updateStatus("Receive failed: ${e.message}")
+        }
+    }
+
+    private fun finishIncomingFile(id: String, name: String) {
+        val entry = incomingFiles.remove(id) ?: return
+        try {
+            entry.stream.flush()
+            entry.stream.close()
+            sendJson(JSONObject().apply {
+                put("type", "file_ack")
+                put("id", id)
+                put("name", entry.name)
+            })
+            updateStatus("Saved on phone: ${entry.name}")
+        } catch (e: Exception) {
+            try { entry.stream.close() } catch (_: Exception) {}
+            updateStatus("Save error for $name: ${e.message}")
+        }
+    }
+
+    private fun abortIncomingFile(id: String) {
+        val entry = incomingFiles.remove(id) ?: return
+        try { entry.stream.close() } catch (_: Exception) {}
+        try { entry.uri?.let { contentResolver.delete(it, null, null) } } catch (_: Exception) {}
+        try { entry.file?.delete() } catch (_: Exception) {}
+    }
+
+    private fun closeAllIncomingFiles() {
+        val keys = incomingFiles.keys.toList()
+        for (k in keys) abortIncomingFile(k)
     }
 
     private fun getRealScreenSizeAndDpi(): Triple<Int, Int, Int> {
@@ -844,8 +1005,12 @@ class BridgeService : Service() {
         mainHandler.removeCallbacksAndMessages(null)
         clipboardManager.removePrimaryClipChangedListener(clipListener)
         try { unregisterReceiver(batteryReceiver) } catch (_: Exception) {}
+        mainHandler.removeCallbacks(retryRunnable)
+        closeAllIncomingFiles()
         activeSocket?.close(1000, "Stopped")
         activeSocket = null
+        isSocketOpen = false
+        isConnecting = false
         updateConnected(false)
         updateStatus("Stopped")
         super.onDestroy()
