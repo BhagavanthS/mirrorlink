@@ -5,7 +5,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist:mac": "electron-builder --mac dmg zip --arm64"
+    "dist:mac": "electron-builder --mac dmg zip --arm64 --x64"
   },
   "dependencies": {
     "qrcode": "^1.5.4",
@@ -27,13 +27,15 @@
         {
           "target": "dmg",
           "arch": [
-            "arm64"
+            "arm64",
+            "x64"
           ]
         },
         {
           "target": "zip",
           "arch": [
-            "arm64"
+            "arm64",
+            "x64"
           ]
         }
       ],

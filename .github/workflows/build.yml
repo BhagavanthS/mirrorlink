@@ -104,10 +104,10 @@ jobs:
           fail_on_unmatched_files: false
           generate_release_notes: true
           body: |
-            Download the latest builds for Android and Apple Silicon macOS:
+            Download the latest builds for Android and macOS (Apple Silicon & Intel):
             - **Android:** `MirrorLink-Android.apk`
-            - **macOS Installer:** `MirrorLink-*-arm64.dmg`
-            - **macOS App Bundle:** `MirrorLink-*-arm64-mac.zip` (unzip to get `MirrorLink.app`)
+            - **macOS Apple Silicon (M1–M5):** `MirrorLink-*-arm64.dmg` or `MirrorLink-*-arm64-mac.zip`
+            - **macOS Intel (x64):** `MirrorLink-*.dmg` or `MirrorLink-*-mac.zip`
           files: |
             release-assets/MirrorLink-Android.apk
             release-assets/*.dmg
